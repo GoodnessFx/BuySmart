@@ -9,7 +9,7 @@ import {
   type ReceiptRecord,
   type LineType,
 } from './auth';
-import { COMPANY_BANK_ACCOUNTS } from './bank';
+import { COMPANY_BANK_ACCOUNTS, PRIMARY_BANK_ACCOUNT } from './bank';
 import { ONLINE_PAYMENTS_UNDER_MAINTENANCE, ONLINE_PAYMENT_MAINTENANCE_MESSAGE } from './paystack';
 
 const LINE_LABELS: Record<LineType, string> = {
@@ -70,10 +70,19 @@ export async function getBuySmartLogoBase64(): Promise<string> {
   });
 }
 
+export type InvoicePDFOptions = {
+  /** Preloaded logo data for non-browser invoice generation. */
+  logoData?: string;
+};
+
 /**
- * Download Official BuySmart Invoice with Logo, Watermark & Port Information
+ * Build the official BuySmart invoice without triggering a browser download.
+ * Browser callers and server-side tooling share the same layout.
  */
-export async function downloadInvoicePDF(inv: InvoiceRecord): Promise<void> {
+export async function createInvoicePDF(
+  inv: InvoiceRecord,
+  options: InvoicePDFOptions = {}
+): Promise<jsPDF> {
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -100,7 +109,7 @@ export async function downloadInvoicePDF(inv: InvoiceRecord): Promise<void> {
   );
 
   // 3. Load & Render BuySmart Logo in Header with Balanced Proportions
-  const logoData = await getBuySmartLogoBase64();
+  const logoData = options.logoData ?? (await getBuySmartLogoBase64());
   let textStartX = 20;
 
   if (logoData) {
@@ -184,36 +193,54 @@ export async function downloadInvoicePDF(inv: InvoiceRecord): Promise<void> {
   doc.setFontSize(8.5);
   doc.setTextColor(17, 17, 17);
   doc.text('Item Description', 25, y + 5.5);
-  doc.text('Category', 110, y + 5.5);
-  doc.text('Qty/Wt', 145, y + 5.5, { align: 'right' });
+  doc.text('Category', 108, y + 5.5);
+  doc.text('Qty/Wt', 156, y + 5.5, { align: 'right' });
   doc.text('Amount (NGN)', pageWidth - 25, y + 5.5, { align: 'right' });
 
   y += 12;
   doc.setFont('helvetica', 'normal');
 
   inv.lines.forEach((line) => {
+    const descriptionLines = doc.splitTextToSize(line.description || 'Service Line', 76) as string[];
+    const categoryLines = doc.splitTextToSize(LINE_LABELS[line.type] || line.type, 34) as string[];
+    const rowHeight = Math.max(9, Math.max(descriptionLines.length, categoryLines.length) * 4 + 4);
+
+    if (y + rowHeight > pageHeight - 105) {
+      doc.addPage();
+      y = 30;
+      doc.setFillColor(245, 244, 240);
+      doc.rect(20, y, pageWidth - 40, 8, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(17, 17, 17);
+      doc.text('Item Description', 25, y + 5.5);
+      doc.text('Category', 108, y + 5.5);
+      doc.text('Qty/Wt', 156, y + 5.5, { align: 'right' });
+      doc.text('Amount (NGN)', pageWidth - 25, y + 5.5, { align: 'right' });
+      y += 12;
+    }
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(17, 17, 17);
-    doc.text(line.description || 'Service Line', 25, y);
+    descriptionLines.forEach((text, index) => doc.text(text, 25, y + index * 4));
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(100, 100, 100);
-    doc.text(LINE_LABELS[line.type] || line.type, 110, y);
+    categoryLines.forEach((text, index) => doc.text(text, 108, y + index * 4));
 
     const qtyText = line.weight ? `${line.weight} kg` : `${line.quantity || 1} unit`;
-    doc.text(qtyText, 145, y, { align: 'right' });
+    doc.text(qtyText, 156, y, { align: 'right' });
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(17, 17, 17);
     doc.text(pdfMoney(line.amount), pageWidth - 25, y, { align: 'right' });
 
-    y += 7;
+    y += rowHeight;
     doc.setDrawColor(240, 240, 240);
-    doc.line(20, y - 1, pageWidth - 20, y - 1);
-    y += 2;
+    doc.line(20, y - 2, pageWidth - 20, y - 2);
   });
 
   // Totals Block — every row is bold and readable
@@ -319,7 +346,7 @@ export async function downloadInvoicePDF(inv: InvoiceRecord): Promise<void> {
       : 'Payment confirmed in full. No further transfer is required.';
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  const paymentStatusLines = doc.splitTextToSize(paymentStatusText, pageWidth - 52);
+  const paymentStatusLines = doc.splitTextToSize(paymentStatusText, pageWidth - 52) as string[];
   const accountBlockHeight = COMPANY_BANK_ACCOUNTS.length * 15;
   const paymentLabelOffset = 12 + accountBlockHeight + 4;
   const paymentTextOffset = paymentLabelOffset + 5;
@@ -394,39 +421,76 @@ export async function downloadInvoicePDF(inv: InvoiceRecord): Promise<void> {
     align: 'center',
   });
 
+  return doc;
+}
+
+/** Download the official BuySmart invoice with its existing filename format. */
+export async function downloadInvoicePDF(inv: InvoiceRecord): Promise<void> {
+  const doc = await createInvoicePDF(inv);
   doc.save(`BuySmart-Invoice-${inv.invoiceNumber}.pdf`);
 }
 
-/**
- * Download Official BuySmart Receipt with Logo, Watermark & Official Stamp
- */
-export async function downloadReceiptPDF(rec: ReceiptRecord): Promise<void> {
+export type ReceiptPDFItem = {
+  description: string;
+  details?: string[];
+  amount: number;
+  quantity?: string;
+  category?: string;
+};
+
+export type ReceiptPDFOptions = {
+  /** Preloaded logo data for non-browser receipt generation. */
+  logoData?: string;
+  clientAddress?: string;
+  dueDate?: string;
+  status?: string;
+  items?: ReceiptPDFItem[];
+  subtotal?: number;
+  total?: number;
+  procurementFee?: number;
+  showSettlementAccount?: boolean;
+  bankName?: string;
+  accountNumber?: string;
+  accountName?: string;
+};
+
+/** Build an official receipt without triggering a browser download. */
+export async function createReceiptPDF(
+  rec: ReceiptRecord,
+  options: ReceiptPDFOptions = {}
+): Promise<jsPDF> {
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const status = (options.status || rec.status || 'Confirmed').toUpperCase();
+  const isConfirmed = status === 'PAID' || status === 'CONFIRMED';
+  const items = (options.items || []).filter((item) => item.description.trim());
+  const procurementFee = Number(options.procurementFee) || 0;
+  const subtotal =
+    options.subtotal ?? items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const total = options.total ?? subtotal + procurementFee;
 
-  // Top Accent Bar
+  // Top gold brand accent and invoice-style watermark.
   doc.setFillColor(201, 162, 39);
-  doc.rect(0, 0, pageWidth, 6, 'F');
-
-  // Large Balanced Diagonal Watermark: PAID & CONFIRMED
+  doc.rect(0, 0, pageWidth, 5, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(34);
-  doc.setTextColor(234, 244, 234);
-  doc.text('BUYSMART PROCUREMENT LIMITED', pageWidth / 2, 138, {
+  doc.setFontSize(32);
+  doc.setTextColor(244, 241, 234);
+  doc.text('BUYSMART PROCUREMENT LIMITED', pageWidth / 2, 142, {
     align: 'center',
     angle: 32,
   });
-  doc.setFontSize(26);
-  doc.setTextColor(226, 240, 226);
-  doc.text('PAID & CONFIRMED • OFFICIAL RECEIPT', pageWidth / 2, 152, {
-    align: 'center',
-    angle: 32,
-  });
+  doc.setFontSize(22);
+  doc.setTextColor(240, 237, 230);
+  doc.text(
+    isConfirmed ? 'PAID & CONFIRMED • OFFICIAL RECEIPT' : 'PAYMENT PENDING • OFFICIAL RECEIPT',
+    pageWidth / 2,
+    156,
+    { align: 'center', angle: 32 }
+  );
 
-  // Load BuySmart Logo with balanced proportions
-  const logoData = await getBuySmartLogoBase64();
+  const logoData = options.logoData ?? (await getBuySmartLogoBase64());
   let textStartX = 20;
-
   if (logoData) {
     try {
       doc.addImage(logoData, 'PNG', 20, 11, 22, 22);
@@ -434,17 +498,13 @@ export async function downloadReceiptPDF(rec: ReceiptRecord): Promise<void> {
     } catch {}
   }
 
-  // Header Text
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
   doc.setTextColor(17, 17, 17);
   doc.text('BUYSMART', textStartX, 17);
-
   doc.setFontSize(8.5);
-  doc.setFont('helvetica', 'bold');
   doc.setTextColor(201, 162, 39);
   doc.text('PROCUREMENT LIMITED', textStartX, 22);
-
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(80, 80, 80);
@@ -453,91 +513,323 @@ export async function downloadReceiptPDF(rec: ReceiptRecord): Promise<void> {
   doc.text('Phone: 0810 013 0714 | Email: buysmartprocurementlimited@gmail.com', textStartX, 34.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.setTextColor(16, 120, 50);
-  doc.text('OFFICIAL RECEIPT', pageWidth - 20, 20, { align: 'right' });
+  doc.setFontSize(20);
+  doc.setTextColor(17, 17, 17);
+  doc.text('RECEIPT', pageWidth - 20, 22, { align: 'right' });
 
-  doc.setFontSize(9);
+  let metaY = 28;
+  const drawMeta = (text: string): void => {
+    doc.text(text, pageWidth - 20, metaY, { align: 'right' });
+    metaY += 5;
+  };
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
   doc.setTextColor(100, 100, 100);
-  doc.text(`Receipt No: ${rec.receiptNumber}`, pageWidth - 20, 26, { align: 'right' });
-  doc.text(`Date: ${rec.paymentDate}`, pageWidth - 20, 31, { align: 'right' });
-  doc.text(`Ref: ${rec.referenceNumber}`, pageWidth - 20, 36, { align: 'right' });
+  drawMeta(`Receipt No: ${rec.receiptNumber}`);
+  drawMeta(`Date: ${rec.paymentDate}`);
+  if (rec.invoiceNumber) drawMeta(`Invoice: ${rec.invoiceNumber}`);
+  if (rec.referenceNumber) drawMeta(`Ref: ${rec.referenceNumber}`);
+  if (options.dueDate) drawMeta(`Due date: ${options.dueDate}`);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(isConfirmed ? 16 : 190, isConfirmed ? 120 : 100, isConfirmed ? 50 : 30);
+  drawMeta(`Status: ${status}`);
 
   doc.setDrawColor(220, 220, 220);
-  doc.line(20, 48, pageWidth - 20, 48);
+  doc.line(20, metaY + 1, pageWidth - 20, metaY + 1);
+  let y = metaY + 9;
 
-  // Receipt Content
-  let y = 60;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(100, 100, 100);
-  doc.text('Received From:', 20, y);
+  const drawWrapped = (
+    text: string,
+    x: number,
+    startY: number,
+    maxWidth: number,
+    lineHeight = 4.2
+  ): number => {
+    const lines = doc.splitTextToSize(text, maxWidth) as string[];
+    lines.forEach((line, index) => doc.text(line, x, startY + index * lineHeight));
+    return lines.length * lineHeight;
+  };
+
+  const addContinuationPage = (label: string): void => {
+    doc.addPage();
+    y = 30;
+    doc.setFillColor(201, 162, 39);
+    doc.rect(0, 0, pageWidth, 5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(17, 17, 17);
+    doc.text(label, 20, 18);
+  };
+
+  // Client details use the same clean hierarchy as the invoice.
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(17, 17, 17);
-  doc.text(rec.clientName, 60, y);
-
-  y += 12;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(100, 100, 100);
-  doc.text('Amount Received:', 20, y);
+  doc.setFontSize(8.5);
+  doc.setTextColor(201, 162, 39);
+  doc.text('RECEIVED FROM (CLIENT):', 20, y);
+  y += 6;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.setTextColor(16, 120, 50);
-  doc.text(pdfMoney(rec.amountPaid), 60, y);
-
-  y += 10;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(100, 100, 100);
-  doc.text('Amount in Words:', 20, y);
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(9);
-  doc.setTextColor(40, 40, 40);
-  doc.text(rec.amountInWords, 60, y, { maxWidth: pageWidth - 80 });
-
-  y += 14;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(100, 100, 100);
-  doc.text('Payment For:', 20, y);
-  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
   doc.setTextColor(17, 17, 17);
-  doc.text(rec.paymentFor, 60, y, { maxWidth: pageWidth - 80 });
+  const clientLines = doc.splitTextToSize(rec.clientName, pageWidth - 40) as string[];
+  clientLines.forEach((line, index) => doc.text(line, 20, y + index * 4.5));
+  y += Math.max(5, clientLines.length * 4.5);
 
-  y += 14;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(100, 100, 100);
-  doc.text('Payment Channel:', 20, y);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(17, 17, 17);
-  doc.text(`${rec.paymentMethod} ${rec.bankName ? '(' + rec.bankName + ')' : ''}`, 60, y);
-
-  // Official Stamp Seal Box (Centered)
-  y += 30;
-  doc.setDrawColor(201, 162, 39);
-  doc.setFillColor(254, 252, 245);
-  doc.roundedRect(pageWidth / 2 - 55, y, 110, 46, 3, 3, 'FD');
-
-  if (logoData) {
-    try {
-      doc.addImage(logoData, 'PNG', pageWidth / 2 - 5, y + 4, 10, 10);
-    } catch {}
+  doc.setFontSize(8.5);
+  doc.setTextColor(80, 80, 80);
+  if (rec.clientPhone) {
+    doc.text(`Phone: ${rec.clientPhone}`, 20, y);
+    y += 5;
   }
+  const clientAddress = options.clientAddress?.trim();
+  if (clientAddress) {
+    doc.text(`Address: ${clientAddress}`, 20, y);
+    y += 5;
+  }
+  y += 6;
+
+  const drawTableHeader = (): void => {
+    doc.setFillColor(245, 244, 240);
+    doc.rect(20, y, pageWidth - 40, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(17, 17, 17);
+    doc.text('Item Description', 25, y + 5.5);
+    doc.text('Category', 108, y + 5.5);
+    doc.text('Qty', 156, y + 5.5, { align: 'right' });
+    doc.text('Amount (NGN)', pageWidth - 25, y + 5.5, { align: 'right' });
+    y += 12;
+  };
+
+  if (items.length > 0) {
+    drawTableHeader();
+    items.forEach((item) => {
+      const rawDescription = [item.description, ...(item.details || [])];
+      const descriptionRows: Array<{ text: string; title: boolean }> = [];
+      rawDescription.forEach((text, index) => {
+        const wrapped = doc.splitTextToSize(text, 76) as string[];
+        wrapped.forEach((line) => descriptionRows.push({ text: line, title: index === 0 }));
+      });
+      const categoryLines = doc.splitTextToSize(item.category || 'Goods Purchase', 34) as string[];
+      const rowHeight = Math.max(9, Math.max(descriptionRows.length, categoryLines.length) * 4 + 4);
+
+      if (y + rowHeight > pageHeight - 105) {
+        addContinuationPage(`Receipt ${rec.receiptNumber} — itemized payment details continued`);
+        drawTableHeader();
+      }
+
+      descriptionRows.forEach((row, index) => {
+        doc.setFont('helvetica', row.title ? 'bold' : 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(17, 17, 17);
+        doc.text(row.text, 25, y + index * 4);
+      });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(100, 100, 100);
+      categoryLines.forEach((line, index) => doc.text(line, 108, y + index * 4));
+      doc.setFontSize(8.5);
+      doc.setTextColor(17, 17, 17);
+      doc.text(item.quantity || '', 156, y, { align: 'right' });
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.text(pdfMoney(item.amount), pageWidth - 25, y, { align: 'right' });
+
+      y += rowHeight;
+      doc.setDrawColor(240, 240, 240);
+      doc.line(20, y - 2, pageWidth - 20, y - 2);
+    });
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(201, 162, 39);
+    doc.text('PAYMENT FOR:', 20, y);
+    y += 6;
+    rec.paymentFor.split(/\r?\n/).forEach((rawLine) => {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        y += 1.5;
+        return;
+      }
+      const isTitle = trimmed.startsWith('*') && trimmed.endsWith('*');
+      const text = isTitle ? trimmed.slice(1, -1).trim() : trimmed;
+      doc.setFont('helvetica', isTitle ? 'bold' : 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(17, 17, 17);
+      y += drawWrapped(text, 20, y, pageWidth - 40);
+    });
+  }
+
+  y += 6;
+  let summaryTop = y;
+  if (summaryTop + 82 > pageHeight - 34) {
+    addContinuationPage(`Receipt ${rec.receiptNumber} — payment summary continued`);
+    summaryTop = y;
+  }
+
+  const totalsLabelX = pageWidth - 100;
+  const totalsValueX = pageWidth - 24;
+  let rightY = summaryTop;
+  const drawTotalRow = (
+    label: string,
+    value: number,
+    color: [number, number, number] = [70, 70, 70],
+    size = 10.5
+  ): void => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(size);
+    doc.setTextColor(...color);
+    doc.text(label, totalsLabelX, rightY);
+    doc.setTextColor(17, 17, 17);
+    doc.text(pdfMoney(value), totalsValueX, rightY, { align: 'right' });
+    rightY += 6;
+  };
+
+  const drawHighlightRow = (
+    label: string,
+    value: number,
+    color: [number, number, number],
+    height = 13
+  ): void => {
+    rightY += 3;
+    const boxY = rightY - 5;
+    const boxWidth = 104;
+    const boxX = pageWidth - 20 - boxWidth;
+    doc.setFillColor(252, 250, 245);
+    doc.setDrawColor(201, 162, 39);
+    doc.setLineWidth(0.7);
+    doc.roundedRect(boxX, boxY, boxWidth, height, 2.5, 2.5, 'FD');
+    doc.setLineWidth(0.2);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(70, 70, 70);
+    doc.text(label, boxX + 6, boxY + height / 2 + 2);
+    doc.setFontSize(14);
+    doc.setTextColor(...color);
+    doc.text(pdfMoney(value), boxX + boxWidth - 6, boxY + height / 2 + 2.2, { align: 'right' });
+    rightY = boxY + height + 5;
+  };
+
+  if (items.length > 0 || options.subtotal !== undefined) {
+    drawTotalRow('Subtotal:', subtotal);
+  }
+  if (options.procurementFee !== undefined) {
+    drawTotalRow('Procurement Fee:', procurementFee);
+  }
+  if (items.length > 0 || options.total !== undefined) {
+    drawHighlightRow('TOTAL:', total, [176, 126, 16]);
+  }
+  drawTotalRow('Amount Received:', rec.amountPaid, [16, 120, 50], 12);
+  drawHighlightRow('BALANCE REMAINING:', rec.balanceRemaining, [176, 126, 16], 13);
+
+  let leftY = summaryTop;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(201, 162, 39);
+  doc.text('AMOUNT IN WORDS:', 20, leftY);
+  leftY += 5;
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(8.5);
+  doc.setTextColor(40, 40, 40);
+  leftY += drawWrapped(rec.amountInWords, 20, leftY, 78) + 7;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(201, 162, 39);
-  doc.text('★ BUYSMART PROCUREMENT LIMITED ★', pageWidth / 2, y + 19, { align: 'center' });
-  doc.setFontSize(8);
-  doc.setTextColor(16, 120, 50);
-  doc.text('OFFICIAL DIGITAL RECEIPT • VERIFIED', pageWidth / 2, y + 25, { align: 'center' });
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 100, 100);
-  doc.text(`Authorized Desk: ${rec.receivedBy}`, pageWidth / 2, y + 32, { align: 'center' });
-  doc.text('RC Registered • Lagos, Nigeria', pageWidth / 2, y + 38, { align: 'center' });
+  doc.text('PAYMENT CHANNEL:', 20, leftY);
+  leftY += 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(17, 17, 17);
+  leftY += drawWrapped(
+    `${rec.paymentMethod}${rec.bankName ? ' (' + rec.bankName + ')' : ''}`,
+    20,
+    leftY,
+    78
+  ) + 7;
 
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(201, 162, 39);
+  doc.text('PAYMENT STATUS:', 20, leftY);
+  leftY += 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(16, 120, 50);
+  leftY += drawWrapped(
+    isConfirmed ? 'Payment received and confirmed.' : 'Payment pending confirmation.',
+    20,
+    leftY,
+    78
+  );
+
+  y = Math.max(rightY, leftY) + 6;
+
+  if (options.showSettlementAccount) {
+    const accountBlockHeight = 39;
+    if (y + accountBlockHeight > pageHeight - 30) {
+      addContinuationPage(`Receipt ${rec.receiptNumber} — settlement account continued`);
+    }
+    const bankName = options.bankName || PRIMARY_BANK_ACCOUNT.bankName;
+    const accountNumber = options.accountNumber || PRIMARY_BANK_ACCOUNT.accountNumber;
+    const accountName = options.accountName || PRIMARY_BANK_ACCOUNT.accountName;
+
+    doc.setFillColor(250, 249, 246);
+    doc.setDrawColor(220, 215, 200);
+    doc.roundedRect(20, y - 6, pageWidth - 40, accountBlockHeight, 2.5, 2.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 17, 17);
+    doc.text('OFFICIAL OPay SETTLEMENT ACCOUNT:', 26, y);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(80, 80, 80);
+    doc.text(bankName, 26, y + 7);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.setTextColor(176, 126, 16);
+    doc.text(accountNumber, 26, y + 17);
+    doc.setFontSize(9);
+    doc.setTextColor(60, 60, 60);
+    doc.text(`Account name: ${accountName}`, 70, y + 17);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(17, 17, 17);
+    doc.text('Payment status:', 26, y + 26);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(16, 120, 50);
+    doc.text('Payment received and confirmed for the amount shown above.', 26, y + 31);
+    y += accountBlockHeight;
+  }
+
+  // Invoice-style footer, intentionally without a management-seal line.
+  const footerCenter = pageWidth / 2;
+  const footerLineY = pageHeight - 15;
+  if (logoData) {
+    try {
+      doc.addImage(logoData, 'PNG', footerCenter - 5, footerLineY - 20, 10, 10);
+    } catch {}
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(201, 162, 39);
+  doc.text('BUYSMART PROCUREMENT LIMITED', footerCenter, footerLineY - 3, { align: 'center' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.setTextColor(120, 120, 120);
+  doc.text('OFFICIAL DIGITAL RECEIPT • RC REGISTERED • LAGOS, NIGERIA', footerCenter, footerLineY + 2, {
+    align: 'center',
+  });
+
+  return doc;
+}
+
+/**
+ * Download Official BuySmart Receipt with Logo, Watermark & Official Stamp
+ */
+export async function downloadReceiptPDF(rec: ReceiptRecord): Promise<void> {
+  const doc = await createReceiptPDF(rec);
   doc.save(`BuySmart-Receipt-${rec.receiptNumber}.pdf`);
 }

@@ -47,6 +47,7 @@ import {
   HelpCircle,
   BookOpen,
   Compass,
+  Sparkles,
 } from 'lucide-react';
 import { downloadInvoicePDF, downloadReceiptPDF } from '../../lib/pdf';
 import { buildPublicInvoiceLink, buildPublicReceiptLink } from '../../lib/invoice-link';
@@ -88,6 +89,8 @@ import {
   type TawkConfig,
   type PaystackConfig,
 } from '../../lib/auth';
+import { AdminInvoiceAssistant } from './AdminInvoiceAssistant';
+import { DEFAULT_INVOICE_TERMS } from '../../lib/invoice-assistant';
 
 const inputStyle =
   'block w-full rounded-2xl border border-[#DED9CF] bg-white px-4 py-3 text-sm text-[#111111] outline-none transition focus:border-[#C9A227]';
@@ -103,7 +106,7 @@ const LINE_LABELS: Record<LineType, string> = {
   exchange: 'Exchange Conversion Charges',
 };
 
-type AdminTab = 'invoices' | 'receipts' | 'shipments' | 'clients' | 'rates' | 'reports';
+type AdminTab = 'invoices' | 'ai-invoice' | 'receipts' | 'shipments' | 'clients' | 'rates' | 'reports';
 
 type AdminTourStep = {
   target: AdminTab | 'notifications';
@@ -317,7 +320,7 @@ function createBlankInvoice(existingNumbers: string[] = []): InvoiceRecord {
     exchangeRateDate: new Date().toISOString().slice(0, 10),
     previousBalance: 0,
     discount: 0,
-    terms: 'Payment is due within 5 business days. Goods procurement commences immediately after deposit receipt.',
+    terms: DEFAULT_INVOICE_TERMS,
     lines: [blankInvoiceLine()],
     subtotal: 0,
     total: 0,
@@ -775,11 +778,12 @@ export function AdminDashboard() {
     const email = form.clientEmail.trim().toLowerCase();
     const phone = (form.clientWhatsApp || form.clientPhone).trim();
     const name = form.clientName.trim();
+    const clientList = getStoredClients();
 
     const existing =
-      clients.find((c) => c.id === form.clientId) ||
-      (email ? clients.find((c) => (c.email || '').toLowerCase() === email) : undefined) ||
-      clients.find(
+      clientList.find((c) => c.id === form.clientId) ||
+      (email ? clientList.find((c) => (c.email || '').toLowerCase() === email) : undefined) ||
+      clientList.find(
         (c) => c.name.trim().toLowerCase() === name.toLowerCase() && (c.phone || '').trim() === phone
       );
 
@@ -815,80 +819,134 @@ export function AdminDashboard() {
     return created;
   };
 
-  const handleSaveCurrentInvoice = () => {
-    const name = invoiceForm.clientName.trim();
-    const phone = (invoiceForm.clientWhatsApp || invoiceForm.clientPhone).trim();
+  /** Shared persistence path for the manual desk and the admin invoice assistant. */
+  const persistInvoiceDraft = (form: InvoiceRecord) => {
+    const name = form.clientName.trim();
+    const phone = (form.clientWhatsApp || form.clientPhone).trim();
 
     if (!name) {
-      showNotify('Enter the customer name — pick an existing client or type a new one.', 'error');
-      return;
+      throw new Error('Enter the customer name — pick an existing client or type a new one.');
     }
     if (!phone) {
-      showNotify('Enter the customer WhatsApp / phone number so the invoice can be sent to them.', 'error');
-      return;
+      throw new Error('Enter the customer WhatsApp / phone number so the invoice can be sent to them.');
     }
 
-    const lines = invoiceForm.lines.filter((l) => l.description.trim() !== '' || Number(l.amount) > 0);
+    const lines = form.lines.filter((line) => line.description.trim() !== '' || Number(line.amount) > 0);
     if (lines.length === 0) {
-      showNotify('Add at least one item with a description and an amount.', 'error');
-      return;
+      throw new Error('Add at least one item with a description and an amount.');
     }
-    if (lines.some((l) => !l.description.trim())) {
-      showNotify('Every invoice line needs a description of the goods or service.', 'error');
-      return;
+    if (lines.some((line) => !line.description.trim())) {
+      throw new Error('Every invoice line needs a description of the goods or service.');
     }
 
-    const { subtotal, total } = recalculateInvoice(lines, invoiceForm.previousBalance, invoiceForm.discount);
+    const { subtotal, total } = recalculateInvoice(lines, form.previousBalance, form.discount);
     if (total <= 0) {
-      showNotify('The invoice total must be greater than zero.', 'error');
-      return;
+      throw new Error('The invoice total must be greater than zero.');
     }
 
-    const calculatedInvoice = calculateInvoiceState(invoiceForm, lines);
-    const client = ensureInvoiceClient({ ...calculatedInvoice, clientName: name });
-    setClients(getStoredClients());
+    const calculatedInvoice = calculateInvoiceState(
+      {
+        ...form,
+        clientName: name,
+        clientPhone: phone,
+        clientWhatsApp: form.clientWhatsApp.trim() || phone,
+        clientEmail: form.clientEmail.trim().toLowerCase(),
+        clientAddress: form.clientAddress.trim(),
+      },
+      lines
+    );
+    const client = ensureInvoiceClient(calculatedInvoice);
+    if (!getStoredClients().some((storedClient) => storedClient.id === client.id)) {
+      throw new Error('The client profile could not be stored. Check browser storage and try again.');
+    }
+    const latestInvoices = getStoredInvoices();
 
     // Never overwrite another invoice: a new record always gets a free number.
     let number =
       calculatedInvoice.invoiceNumber.trim() ||
-      nextDocumentNumber(
-        invoices.map((i) => i.invoiceNumber),
-        invoiceNumberPrefix
-      );
-    const numberTaken = invoices.some(
-      (i) => i.invoiceNumber.toLowerCase() === number.toLowerCase() && i.id !== invoiceForm.id
+      nextDocumentNumber(latestInvoices.map((invoice) => invoice.invoiceNumber), invoiceNumberPrefix);
+    const numberTaken = latestInvoices.some(
+      (invoice) => invoice.invoiceNumber.toLowerCase() === number.toLowerCase() && invoice.id !== form.id
     );
     if (numberTaken) {
-      number = nextDocumentNumber(invoices.map((i) => i.invoiceNumber), invoiceNumberPrefix);
+      number = nextDocumentNumber(latestInvoices.map((invoice) => invoice.invoiceNumber), invoiceNumberPrefix);
     }
 
-    const isUpdate = Boolean(invoiceForm.id);
     const recordToSave: InvoiceRecord = {
       ...calculatedInvoice,
-      id: invoiceForm.id || 'inv-' + Date.now().toString(),
+      id: form.id || 'inv-' + Date.now().toString(),
       invoiceNumber: number,
       clientId: client.id,
       clientName: name,
       clientPhone: phone,
-      clientWhatsApp: invoiceForm.clientWhatsApp.trim() || phone,
-      clientEmail: invoiceForm.clientEmail.trim().toLowerCase(),
-      clientAddress: invoiceForm.clientAddress.trim(),
+      clientWhatsApp: form.clientWhatsApp.trim() || phone,
+      clientEmail: form.clientEmail.trim().toLowerCase(),
+      clientAddress: form.clientAddress.trim(),
       lines,
       subtotal,
       total,
-      createdAt: invoiceForm.createdAt || new Date().toISOString().slice(0, 10),
+      createdAt: form.createdAt || new Date().toISOString().slice(0, 10),
     };
 
-    const updated = saveInvoice(recordToSave);
-    setInvoices(updated);
-    // Ready for the next customer straight away.
-    setInvoiceForm(createBlankInvoice(updated.map((i) => i.invoiceNumber)));
-    showNotify(
-      isUpdate
-        ? `Invoice #${number} updated for ${name}.`
-        : `Invoice #${number} created for ${name} and filed in their client folder (${client.clientCode}).`
+    saveInvoice(recordToSave);
+    const storedInvoices = getStoredInvoices();
+    const wasStored = storedInvoices.some(
+      (invoice) =>
+        (invoice.id === recordToSave.id || invoice.invoiceNumber === recordToSave.invoiceNumber) &&
+        invoice.clientName === recordToSave.clientName &&
+        invoice.clientPhone === recordToSave.clientPhone &&
+        invoice.total === recordToSave.total &&
+        invoice.lines.length === recordToSave.lines.length &&
+        invoice.lines.every(
+          (line, index) =>
+            line.description === recordToSave.lines[index].description &&
+            line.amount === recordToSave.lines[index].amount
+        )
     );
-    setSendInvoiceTarget(recordToSave);
+    setClients(getStoredClients());
+    if (!wasStored) {
+      throw new Error('The invoice could not be stored in this browser. Check storage availability and try again.');
+    }
+
+    setInvoices(storedInvoices);
+    setInvoiceForm((current) =>
+      current.id
+        ? current
+        : {
+            ...current,
+            invoiceNumber: nextDocumentNumber(storedInvoices.map((invoice) => invoice.invoiceNumber), invoiceNumberPrefix),
+          }
+    );
+    return { record: recordToSave, client, isUpdate: Boolean(form.id) };
+  };
+
+  const handleSaveCurrentInvoice = () => {
+    try {
+      const { record, client, isUpdate } = persistInvoiceDraft(invoiceForm);
+      const updated = getStoredInvoices();
+      // Ready for the next customer straight away.
+      setInvoiceForm(createBlankInvoice(updated.map((invoice) => invoice.invoiceNumber)));
+      showNotify(
+        isUpdate
+          ? `Invoice #${record.invoiceNumber} updated for ${record.clientName}.`
+          : `Invoice #${record.invoiceNumber} created for ${record.clientName} and filed in their client folder (${client.clientCode}).`
+      );
+      setSendInvoiceTarget(record);
+    } catch (error) {
+      showNotify(error instanceof Error ? error.message : 'The invoice could not be saved.', 'error');
+    }
+  };
+
+  const handleSaveAiInvoice = (draft: InvoiceRecord): InvoiceRecord => {
+    if (user?.role !== 'admin') {
+      throw new Error('Only an admin can create an invoice with the assistant.');
+    }
+    const { record, client } = persistInvoiceDraft(draft);
+    setPreviewInvoice(record);
+    showNotify(
+      `Invoice #${record.invoiceNumber} saved for ${record.clientName} in client folder ${client.clientCode}. Review or download it now.`
+    );
+    return record;
   };
 
   const handleEditInvoice = (inv: InvoiceRecord) => {
@@ -1694,6 +1752,9 @@ Thank you for choosing Buysmart Procurement Limited.`;
             { id: 'clients', label: 'Clients Directory & Folders', icon: Users, badge: clients.length },
             { id: 'rates', label: 'Shipping Rates & Calculator', icon: Calculator },
             { id: 'reports', label: 'Financial Summary', icon: TrendingUp },
+            ...(user?.role === 'admin'
+              ? [{ id: 'ai-invoice', label: 'AI Invoice Assistant', icon: Sparkles }]
+              : []),
           ].map(({ id, label, icon: Icon, badge }: any) => (
             <button
               key={id}
@@ -1748,6 +1809,15 @@ Thank you for choosing Buysmart Procurement Limited.`;
 
       {/* Main Content Area */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {activeTab === 'ai-invoice' && user?.role === 'admin' && (
+          <AdminInvoiceAssistant
+            clients={clients}
+            invoiceNumber={nextDocumentNumber(invoices.map((invoice) => invoice.invoiceNumber), invoiceNumberPrefix)}
+            defaultDueDate={new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)}
+            onSave={handleSaveAiInvoice}
+          />
+        )}
+
         {/* ========================================================= */}
         {/* TAB 1: INVOICES DESK & GENERATOR */}
         {/* ========================================================= */}
