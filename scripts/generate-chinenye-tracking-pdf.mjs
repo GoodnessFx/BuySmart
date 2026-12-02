@@ -465,6 +465,25 @@ y += trackBoxH + 7;
 // ════════════════════════════════════════════════════════════════════════════
 // ORDER ITEMS
 // ════════════════════════════════════════════════════════════════════════════
+
+// Calculate total height needed: heading(7) + header row(9) + 4 rows(13 each) + total row(14) + gap(8) = 90mm
+const itemsSectionH = 7 + 9 + (LINES.length * 13) + 14 + 8;
+if (y + itemsSectionH > ph - 30) {
+  doc.addPage();
+  y = 24;
+  // Repeat watermark on page 2
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(24);
+  doc.setTextColor(236, 233, 226);
+  doc.text('BUYSMART PROCUREMENT LIMITED', pw / 2, 148, { align: 'center', angle: 30 });
+  doc.setFontSize(15);
+  doc.setTextColor(238, 235, 228);
+  doc.text('OFFICIAL ORDER TRACKING DOCUMENT', pw / 2, 161, { align: 'center', angle: 30 });
+  // Gold bar on new page
+  doc.setFillColor(201, 162, 39);
+  doc.rect(0, 0, pw, 3, 'F');
+}
+
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(9.5);
 doc.setTextColor(17, 17, 17);
@@ -482,6 +501,23 @@ doc.text('Amount (NGN)', pw - MR - 5, y + 2.5, { align: 'right' });
 y += 9;
 
 LINES.forEach((line, i) => {
+  // Safety: if this row would overflow, start a new page
+  if (y + 13 > ph - 30) {
+    doc.addPage();
+    y = 24;
+    doc.setFillColor(201, 162, 39);
+    doc.rect(0, 0, pw, 3, 'F');
+    // Repeat table header
+    doc.setFillColor(245, 244, 240);
+    doc.rect(ML, y - 2.5, CW, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(17, 17, 17);
+    doc.text('Item Description (continued)', ML + 5, y + 2.5);
+    doc.text('Amount (NGN)', pw - MR - 5, y + 2.5, { align: 'right' });
+    y += 9;
+  }
+
   // Alternate row bg
   if (i % 2 === 1) {
     doc.setFillColor(252, 251, 248);
@@ -492,7 +528,7 @@ LINES.forEach((line, i) => {
   doc.setFont('helvetica', i === 0 ? 'bold' : 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(17, 17, 17);
-  const descW = CW * 0.6;
+  const descW  = CW * 0.6;
   const dLines = doc.splitTextToSize(line.description, descW);
   doc.text(dLines[0], ML + 5, y + 2);
 
@@ -502,7 +538,7 @@ LINES.forEach((line, i) => {
   doc.setTextColor(110, 110, 110);
   doc.text(line.category + '  |  ' + line.qty, ML + 5, y + 6.5);
 
-  // Amount — right column
+  // Amount
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(17, 17, 17);
@@ -521,7 +557,8 @@ LINES.forEach((line, i) => {
   doc.line(ML, y - 2, pw - MR, y - 2);
 });
 
-// Total row
+// Total row — ensure it fits
+if (y + 14 > ph - 30) { doc.addPage(); y = 24; }
 y += 2;
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(8);
@@ -537,7 +574,7 @@ doc.setFontSize(13);
 doc.setTextColor(176, 126, 16);
 doc.text(ngn(TOTAL), pw - MR - 5, y, { align: 'right' });
 
-y += 12;
+y += 14;
 
 // ════════════════════════════════════════════════════════════════════════════
 // SHIPPING ADDRESS + PAYMENT METHOD  (side by side)
@@ -650,7 +687,7 @@ doc.setTextColor(140, 140, 140);
 doc.text('OFFICIAL MANAGEMENT SEAL  |  RC REGISTERED  |  LAGOS, NIGERIA', pw / 2, sealY + 1.5, { align: 'center' });
 
 // ─── Save ─────────────────────────────────────────────────────────────────────
-const filename = 'Chinenye-Esther-Anoh-Tracking-BSP-NG-CEA47-v2.pdf';
+const filename = 'Chinenye-Esther-Anoh-Tracking-BSP-NG-CEA47-v3.pdf';
 const outPath  = join(ROOT, filename);
 writeFileSync(outPath, Buffer.from(doc.output('arraybuffer')));
 console.log('\n  PDF saved to:\n   ' + outPath + '\n');
