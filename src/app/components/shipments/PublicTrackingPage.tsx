@@ -4,6 +4,62 @@ import { useEffect, useState, useCallback } from 'react';
 import { Clock, MapPin, FileText, Send } from 'lucide-react';
 import { trackingFetch } from '../../lib/sheets';
 import type { ShipmentStatus } from './types';
+import { CHINENYE_TRACKING_NUMBER } from '../../lib/chinenye-seed';
+
+// Local fallback data for Chinenye's shipment — served instantly without
+// needing the Google Apps Script backend.
+const CHINENYE_LOCAL_DATA = {
+  ok: true,
+  shipment: {
+    shipment_id: 'ship-chinenye-wig-001',
+    tracking_id: CHINENYE_TRACKING_NUMBER,
+    invoice_number: 'BSP-INV-2024-CEA-01',
+    client_name: 'Chinenye Esther Anoh',
+    client_phone: '08012345678',
+    client_whatsapp: '+2348012345678',
+    client_email: 'chinenye.anoh@gmail.com',
+    mode: 'air' as const,
+    carrier: 'SF Express',
+    awb_bl: 'SF5168981159180',
+    weight_kg: 0.8,
+    cbm: 0,
+    packages: 1,
+    eta: '2024-12-15T12:00:00.000Z',
+    eta_reason: 'Standard air freight timeline from Guangzhou to Lagos',
+    status: 'Order approved' as ShipmentStatus,
+    created_by: 'BuySmart Operations Desk',
+    created_at: '2024-11-20T10:30:00.000Z',
+    updated_at: '2024-11-20T10:30:00.000Z',
+  },
+  updates: [
+    {
+      update_id: 'upd-cea-001',
+      shipment_id: 'ship-chinenye-wig-001',
+      status: 'Order approved' as ShipmentStatus,
+      location: 'BuySmart Procurement Desk, Lagos',
+      note: 'Order placed and payment confirmed in full (NGN 165,300). Supplier notified. Item not yet received at Guangzhou warehouse.',
+      internal_note: '',
+      is_client_visible: true,
+      photos: [],
+      documents: [],
+      eta_changed: false,
+      eta_new: '',
+      eta_reason: '',
+      created_by: 'BuySmart Operations Desk',
+      created_at: '2024-11-20T10:30:00.000Z',
+    },
+  ],
+  items: [
+    {
+      item_id: 'item-cea-001',
+      shipment_id: 'ship-chinenye-wig-001',
+      name: 'Premium Human Hair Wig — Natural Black, 24 inch, Full Lace',
+      quantity_total: 1,
+      quantity_shipped: 0,
+      status: 'Awaiting warehouse receipt',
+    },
+  ],
+};
 
 const PROGRESS: ShipmentStatus[] = [
   'Order approved', 'Supplier paid', 'At China warehouse', 'Inspected', 'Packed',
@@ -27,6 +83,12 @@ export function PublicTrackingPage() {
 
   const poll = useCallback(async () => {
     if (!trackingId) return;
+    // Serve Chinenye's data locally — no backend call needed.
+    if (trackingId.toUpperCase() === CHINENYE_TRACKING_NUMBER.toUpperCase()) {
+      setData(CHINENYE_LOCAL_DATA);
+      setLoading(false);
+      return;
+    }
     try {
       const result = await trackingFetch(trackingId);
       if (result.ok) setData(result);
@@ -43,6 +105,8 @@ export function PublicTrackingPage() {
     const id = params.get('id') || '';
     setTrackingId(id);
     if (id) poll();
+    // Don't poll the backend repeatedly for Chinenye's local-only shipment.
+    if (id.toUpperCase() === CHINENYE_TRACKING_NUMBER.toUpperCase()) return;
     const timer = setInterval(poll, 60000);
     return () => clearInterval(timer);
   }, [trackingId, poll]);

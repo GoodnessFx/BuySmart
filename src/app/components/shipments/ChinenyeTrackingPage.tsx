@@ -113,7 +113,7 @@ async function downloadTrackingPDF(): Promise<void> {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 100, 100);
-  doc.text('Tracking link: buysmart.ng/#/track/chinenye-esther-anoh', pw - 20, 47, { align: 'right' });
+  doc.text(`buysmart.ng/#/track?id=${CHINENYE_TRACKING_NUMBER}`, pw - 20, 47, { align: 'right' });
 
   // Status badge
   doc.setFont('helvetica', 'bold');
@@ -487,11 +487,11 @@ export function ChinenyeTrackingPage() {
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
-  // Use hash-based URL so the hosting server never intercepts the path.
-  // The app's getInitialRoute() already resolves #/track/... to the right component.
+  // Use the standard ?id= tracking URL — same format as all other shipments.
+  // The hash (#/) prefix ensures the backend server never intercepts the path.
   const trackingUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/#/track/chinenye-esther-anoh`
-    : 'https://buysmart.ng/#/track/chinenye-esther-anoh';
+    ? `${window.location.origin}/#/track?id=${CHINENYE_TRACKING_NUMBER}`
+    : `https://buysmart.ng/#/track?id=${CHINENYE_TRACKING_NUMBER}`;
 
   const copyLink = useCallback(() => {
     navigator.clipboard.writeText(trackingUrl).then(() => {
