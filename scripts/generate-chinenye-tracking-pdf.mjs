@@ -389,7 +389,7 @@ doc.setTextColor(17, 17, 17);
 doc.text('Tracking Information', ML, y);
 y += 7;
 
-const trackBoxH = 40;
+const trackBoxH = 48;
 doc.setFillColor(...cardBg);
 doc.roundedRect(ML, y - 3, CW, trackBoxH, 2, 2, 'F');
 doc.setDrawColor(...cardBdr);
@@ -402,38 +402,38 @@ const col2X = ML + CW / 2 + 4;
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(8.5);
 doc.setTextColor(17, 17, 17);
-doc.text('SF Express', col1X, y + 4);
+doc.text('SF Express', col1X, y + 5);
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
 doc.setTextColor(110, 110, 110);
-doc.text('Tracking #', col1X, y + 10);
+doc.text('Tracking #', col1X, y + 11);
 
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(8.5);
 doc.setTextColor(201, 162, 39);
-doc.text(CARRIER_BARCODE, col1X, y + 15);
+doc.text(CARRIER_BARCODE, col1X, y + 16);
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
 doc.setTextColor(110, 110, 110);
-doc.text('Status', col1X, y + 22);
+doc.text('Status', col1X, y + 23);
 
 doc.setFillColor(254, 243, 199);
-doc.roundedRect(col1X, y + 23.5, 48, 6, 1.5, 1.5, 'F');
+doc.roundedRect(col1X, y + 24.5, 48, 6, 1.5, 1.5, 'F');
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7);
 doc.setTextColor(146, 64, 14);
-doc.text('Awaiting Warehouse Receipt', col1X + 24, y + 27.5, { align: 'center' });
+doc.text('Awaiting Warehouse Receipt', col1X + 24, y + 28.5, { align: 'center' });
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
 doc.setTextColor(110, 110, 110);
-doc.text('Estimated Delivery', col1X, y + 34);
+doc.text('Estimated Delivery', col1X, y + 37);
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(8.5);
 doc.setTextColor(17, 17, 17);
-doc.text('Dec 10 - 15, 2024', col1X, y + 38.5);
+doc.text('Dec 10 - 15, 2024', col1X, y + 43);
 
 // Right col
 const rcW = CW / 2 - 10;
@@ -441,24 +441,24 @@ const rcW = CW / 2 - 10;
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7.5);
 doc.setTextColor(110, 110, 110);
-doc.text('Last Update', col2X, y + 4);
+doc.text('Last Update', col2X, y + 5);
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
 doc.setTextColor(17, 17, 17);
 const luText  = 'Order placed with supplier. Item not yet received at Guangzhou warehouse.';
 const luLines = doc.splitTextToSize(luText, rcW);
-luLines.forEach((l, li) => doc.text(l, col2X, y + 9 + li * 4));
+luLines.forEach((l, li) => doc.text(l, col2X, y + 10 + li * 4.5));
 
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7.5);
 doc.setTextColor(110, 110, 110);
-doc.text('Last Location', col2X, y + 24);
+doc.text('Last Location', col2X, y + 29);
 
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(8.5);
 doc.setTextColor(17, 17, 17);
-doc.text('Guangzhou, China', col2X, y + 29);
+doc.text('Guangzhou, China', col2X, y + 35);
 
 y += trackBoxH + 7;
 
@@ -687,7 +687,7 @@ doc.setTextColor(140, 140, 140);
 doc.text('OFFICIAL MANAGEMENT SEAL  |  RC REGISTERED  |  LAGOS, NIGERIA', pw / 2, sealY + 1.5, { align: 'center' });
 
 // ─── Save ─────────────────────────────────────────────────────────────────────
-const filename = 'Chinenye-Esther-Anoh-Tracking-BSP-NG-CEA47-v3.pdf';
+const filename = 'Chinenye-Esther-Anoh-Tracking-BSP-NG-CEA47-v4.pdf';
 const outPath  = join(ROOT, filename);
 writeFileSync(outPath, Buffer.from(doc.output('arraybuffer')));
 console.log('\n  PDF saved to:\n   ' + outPath + '\n');
