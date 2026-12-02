@@ -16,37 +16,39 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 
 // ─── Order data ───────────────────────────────────────────────────────────────
-const TRACKING_NUMBER  = 'BSP-NG-CEA47';
-const CARRIER_BARCODE  = 'SF5168981159180';
-const INVOICE_NUMBER   = 'BSP-INV-2024-CEA-01';
-const RECEIPT_NUMBER   = 'BSP-REC-2024-CEA-01';
-const CLIENT_CODE      = 'BSP-CL-2847';
+const TRACKING_NUMBER = 'BSP-NG-CEA47';
+const CARRIER_BARCODE = 'SF5168981159180';
 
 const CLIENT = {
   name:    'Chinenye Esther Anoh',
   email:   'chinenyeanoh@gmail.com',
-  phone:   '08012345678',
+  phone:   '+2348012345678',
   address: 'Lagos, Nigeria',
   state:   'Lagos State',
 };
 
 const LINES = [
-  { description: 'Premium Human Hair Wig — Natural Black, 24 inch, Full Lace', category: 'Goods Purchase',              qty: '1 unit',  amount: 145000 },
-  { description: 'Air Freight — Guangzhou, China to Lagos, Nigeria',            category: 'Air / Sea Freight',           qty: '0.8 kg',  amount: 6800   },
-  { description: 'Customs Clearance & Port Terminal Charges',                   category: 'Customs & Port Terminal',     qty: '1 unit',  amount: 5500   },
-  { description: 'Procurement & Inspection Agency Fee',                          category: 'Agency Service Fee',          qty: '1 unit',  amount: 8000   },
+  { description: 'Premium Human Hair Wig — Natural Black, 24 inch, Full Lace', category: 'Goods Purchase',           qty: '1 unit', amount: 145000 },
+  { description: 'Air Freight — Guangzhou, China to Lagos, Nigeria',            category: 'Air / Sea Freight',        qty: '0.8 kg', amount: 6800   },
+  { description: 'Customs Clearance & Port Terminal Charges',                   category: 'Customs & Port Terminal',  qty: '1 unit', amount: 5500   },
+  { description: 'Procurement & Inspection Agency Fee',                         category: 'Agency Service Fee',       qty: '1 unit', amount: 8000   },
 ];
 const TOTAL = 165300;
 
-const MILESTONES = ['Ordered', 'Confirmed', 'Shipped', 'Delivered'];
-const ACTIVE_MILESTONE = 1; // 0-indexed
+const MILESTONES = [
+  { label: 'Ordered',   date: 'Nov 20' },
+  { label: 'Confirmed', date: 'Nov 20' },
+  { label: 'Shipped',   date: 'Pending' },
+  { label: 'Delivered', date: 'Pending' },
+];
+const ACTIVE_MILESTONE = 1;
 
 const TIMELINE = [
-  { label: 'Order Placed',     sub: 'Your order has been received',              date: '2024-11-20  10:30 AM', done: true,  active: false, badge: null },
-  { label: 'Order Confirmed',  sub: "We've confirmed your order and payment",    date: '2024-11-20  11:45 AM', done: true,  active: false, badge: null },
-  { label: 'Order Processed',  sub: 'Your items are being prepared for shipment', date: '2024-11-20  12:15 PM', done: true,  active: false, badge: null },
-  { label: 'Shipped',          sub: 'Item not yet received at warehouse',         date: 'Pending',              done: false, active: true,  badge: 'Pending' },
-  { label: 'Delivered',        sub: 'Expected delivery: Dec 10 – 15, 2024',      date: 'Dec 10 – 15, 2024',    done: false, active: false, badge: null },
+  { label: 'Order Placed',    sub: 'Your order has been received',               date: 'Nov 20, 2024  10:30 AM', done: true,  active: false, badge: false },
+  { label: 'Order Confirmed', sub: "We've confirmed your order and payment",     date: 'Nov 20, 2024  11:45 AM', done: true,  active: false, badge: false },
+  { label: 'Order Processed', sub: 'Your items are being prepared for shipment', date: 'Nov 20, 2024  12:15 PM', done: true,  active: false, badge: false },
+  { label: 'Shipped',         sub: 'Item not yet received at warehouse',         date: 'Pending',                done: false, active: true,  badge: true  },
+  { label: 'Delivered',       sub: 'Expected delivery: Dec 10 - 15, 2024',      date: 'Dec 10 - 15, 2024',      done: false, active: false, badge: false },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -54,7 +56,6 @@ function ngn(n) {
   return 'NGN ' + n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// Try to load the BuySmart logo from public/brand/logo.png
 function loadLogo() {
   const candidates = [
     join(ROOT, 'public', 'brand', 'logo.png'),
@@ -63,488 +64,593 @@ function loadLogo() {
   ];
   for (const p of candidates) {
     if (existsSync(p)) {
-      const buf = readFileSync(p);
-      return 'data:image/png;base64,' + buf.toString('base64');
+      return 'data:image/png;base64,' + readFileSync(p).toString('base64');
     }
   }
   return null;
 }
 
-// ─── PDF ──────────────────────────────────────────────────────────────────────
-const doc  = new jsPDF('p', 'mm', 'a4');
-const pw   = doc.internal.pageSize.getWidth();   // 210
-const ph   = doc.internal.pageSize.getHeight();  // 297
+// Draw a filled checkmark circle (gold)
+function drawDoneCircle(doc, cx, cy) {
+  doc.setFillColor(201, 162, 39);
+  doc.circle(cx, cy, 2.8, 'F');
+  // White tick
+  doc.setDrawColor(255, 255, 255);
+  doc.setLineWidth(0.7);
+  doc.line(cx - 1.3, cy + 0.1, cx - 0.2, cy + 1.3);
+  doc.line(cx - 0.2, cy + 1.3, cx + 1.5, cy - 1.1);
+  doc.setLineWidth(0.3);
+}
+
+// Draw an open circle (active — white fill, gold border)
+function drawActiveCircle(doc, cx, cy) {
+  doc.setFillColor(255, 255, 255);
+  doc.circle(cx, cy, 2.8, 'F');
+  doc.setDrawColor(201, 162, 39);
+  doc.setLineWidth(0.9);
+  doc.circle(cx, cy, 2.8, 'S');
+  doc.setLineWidth(0.3);
+}
+
+// Draw a grey pending circle
+function drawPendingCircle(doc, cx, cy) {
+  doc.setFillColor(220, 215, 205);
+  doc.circle(cx, cy, 2.2, 'F');
+}
+
+// ─── Build PDF ────────────────────────────────────────────────────────────────
+const doc      = new jsPDF('p', 'mm', 'a4');
+const pw       = doc.internal.pageSize.getWidth();   // 210
+const ph       = doc.internal.pageSize.getHeight();  // 297
 const logoData = loadLogo();
 
-// ── Watermark ──────────────────────────────────────────────────────────────
-doc.setFont('helvetica', 'bold');
-doc.setFontSize(28);
-doc.setTextColor(244, 241, 234);
-doc.text('BUYSMART PROCUREMENT LIMITED', pw / 2, 140, { align: 'center', angle: 32 });
-doc.setFontSize(18);
-doc.setTextColor(240, 237, 230);
-doc.text('OFFICIAL ORDER TRACKING DOCUMENT', pw / 2, 154, { align: 'center', angle: 32 });
+// Margin / layout constants
+const ML = 20;   // margin left
+const MR = 20;   // margin right
+const CW = pw - ML - MR;   // content width  (170)
 
-// ── Gold top bar ───────────────────────────────────────────────────────────
+// ── Subtle diagonal watermark (very light so it doesn't bleed into content) ─
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(24);
+doc.setTextColor(236, 233, 226);
+doc.text('BUYSMART PROCUREMENT LIMITED', pw / 2, 148, { align: 'center', angle: 30 });
+doc.setFontSize(15);
+doc.setTextColor(238, 235, 228);
+doc.text('OFFICIAL ORDER TRACKING DOCUMENT', pw / 2, 161, { align: 'center', angle: 30 });
+
+// ── Gold top bar ──────────────────────────────────────────────────────────────
 doc.setFillColor(201, 162, 39);
 doc.rect(0, 0, pw, 5, 'F');
 
-// ── Logo + company header ──────────────────────────────────────────────────
-let tx = 20;
+// ── Logo + company header ─────────────────────────────────────────────────────
+let headerTextX = ML;
 if (logoData) {
-  try { doc.addImage(logoData, 'PNG', 20, 10, 20, 20); tx = 44; } catch(e) {}
+  try {
+    doc.addImage(logoData, 'PNG', ML, 10, 20, 20);
+    headerTextX = ML + 24;
+  } catch (_) {}
 }
 
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(15);
+doc.setFontSize(14);
 doc.setTextColor(17, 17, 17);
-doc.text('BUYSMART', tx, 16);
-doc.setFontSize(8);
+doc.text('BUYSMART', headerTextX, 16);
+
+doc.setFontSize(7.5);
 doc.setTextColor(201, 162, 39);
-doc.text('PROCUREMENT LIMITED', tx, 21);
+doc.text('PROCUREMENT LIMITED', headerTextX, 21);
+
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7);
 doc.setTextColor(100, 100, 100);
-doc.text('RC Registered  •  6 Bassey Street, Egbeda, Lagos', tx, 25.5);
-doc.text('Tel: 0810 013 0714  |  buysmartprocurementlimited@gmail.com', tx, 29.5);
+doc.text('RC Registered  |  6 Bassey Street, Egbeda, Lagos 100276, Nigeria', headerTextX, 25.5);
+doc.text('Tel: 0810 013 0714  |  buysmartprocurementlimited@gmail.com', headerTextX, 29.5);
 
-// ── Page title right ───────────────────────────────────────────────────────
+// Page title — right side
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(18);
+doc.setFontSize(17);
 doc.setTextColor(17, 17, 17);
-doc.text('Track Your Order', pw - 20, 18, { align: 'right' });
+doc.text('Track Your Order', pw - MR, 17, { align: 'right' });
+
 doc.setFont('helvetica', 'normal');
-doc.setFontSize(8);
-doc.setTextColor(100, 100, 100);
-doc.text('Enter your order details to check the current status', pw - 20, 23.5, { align: 'right' });
+doc.setFontSize(7.5);
+doc.setTextColor(110, 110, 110);
+doc.text('Enter your order details to check the current status', pw - MR, 22.5, { align: 'right' });
 
-// ── Divider ────────────────────────────────────────────────────────────────
-doc.setDrawColor(220, 220, 220);
-doc.line(20, 36, pw - 20, 36);
+// Divider
+doc.setDrawColor(220, 218, 212);
+doc.setLineWidth(0.3);
+doc.line(ML, 35, pw - MR, 35);
 
-let y = 44;
+let y = 43;
 
-// ══ FIND YOUR ORDER card ═══════════════════════════════════════════════════
-doc.setFillColor(252, 251, 248);
-doc.roundedRect(20, y - 4, pw - 40, 22, 2, 2, 'F');
-doc.setDrawColor(220, 215, 200);
-doc.roundedRect(20, y - 4, pw - 40, 22, 2, 2, 'S');
+// ════════════════════════════════════════════════════════════════════════════
+// FIND YOUR ORDER card
+// ════════════════════════════════════════════════════════════════════════════
+const cardBg  = [252, 251, 248];
+const cardBdr = [220, 215, 200];
+
+doc.setFillColor(...cardBg);
+doc.roundedRect(ML, y - 3, CW, 24, 2, 2, 'F');
+doc.setDrawColor(...cardBdr);
+doc.setLineWidth(0.3);
+doc.roundedRect(ML, y - 3, CW, 24, 2, 2, 'S');
 
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(8.5);
 doc.setTextColor(17, 17, 17);
-doc.text('Find Your Order', 26, y + 1);
+doc.text('Find Your Order', ML + 6, y + 2);
+
+doc.setFont('helvetica', 'normal');
+doc.setFontSize(7.5);
+doc.setTextColor(110, 110, 110);
+doc.text('Enter your order ID and email address to track your order', ML + 6, y + 7);
+
+// Order ID input box
+const boxY = y + 10;
+doc.setFillColor(255, 255, 255);
+doc.roundedRect(ML + 6, boxY, 72, 7.5, 1.5, 1.5, 'F');
+doc.setDrawColor(200, 196, 188);
+doc.roundedRect(ML + 6, boxY, 72, 7.5, 1.5, 1.5, 'S');
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
 doc.setTextColor(100, 100, 100);
-doc.text('Enter your order ID and email address to track your order', 26, y + 5.5);
+doc.text('Order ID', ML + 9, boxY + 3.5);
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(8);
+doc.setTextColor(17, 17, 17);
+doc.text(TRACKING_NUMBER, ML + 9, boxY + 7);
 
-// Order ID box
+// Email input box
+const emailBoxX = ML + 6 + 72 + 6;
+const emailBoxW = CW - 12 - 72 - 6;
 doc.setFillColor(255, 255, 255);
-doc.roundedRect(26, y + 8, 70, 7, 1, 1, 'F');
-doc.setDrawColor(200, 195, 185);
-doc.roundedRect(26, y + 8, 70, 7, 1, 1, 'S');
-doc.setFont('helvetica', 'bold');
-doc.setFontSize(8);
-doc.setTextColor(17, 17, 17);
-doc.text(TRACKING_NUMBER, 30, y + 13);
-
-// Email box
-doc.setFillColor(255, 255, 255);
-doc.roundedRect(102, y + 8, 82, 7, 1, 1, 'F');
-doc.setDrawColor(200, 195, 185);
-doc.roundedRect(102, y + 8, 82, 7, 1, 1, 'S');
+doc.roundedRect(emailBoxX, boxY, emailBoxW, 7.5, 1.5, 1.5, 'F');
+doc.setDrawColor(200, 196, 188);
+doc.roundedRect(emailBoxX, boxY, emailBoxW, 7.5, 1.5, 1.5, 'S');
 doc.setFont('helvetica', 'normal');
-doc.setFontSize(8);
+doc.setFontSize(7.5);
 doc.setTextColor(100, 100, 100);
-doc.text(CLIENT.email, 106, y + 13);
-
-y += 28;
-
-// ══ ORDER HEADER ═══════════════════════════════════════════════════════════
-doc.setFillColor(252, 251, 248);
-doc.roundedRect(20, y - 4, pw - 40, 24, 2, 2, 'F');
-doc.setDrawColor(220, 215, 200);
-doc.roundedRect(20, y - 4, pw - 40, 24, 2, 2, 'S');
-
-doc.setFont('helvetica', 'bold');
-doc.setFontSize(13);
-doc.setTextColor(17, 17, 17);
-doc.text(`Order ${TRACKING_NUMBER}`, 26, y + 3.5);
-
-// Status badge
-doc.setFillColor(254, 243, 199);
-doc.roundedRect(26, y + 7, 46, 6, 1.5, 1.5, 'F');
-doc.setFont('helvetica', 'bold');
-doc.setFontSize(7);
-doc.setTextColor(146, 64, 14);
-doc.text('Awaiting Warehouse', 49, y + 11, { align: 'center' });
-
-doc.setFont('helvetica', 'normal');
-doc.setFontSize(8);
-doc.setTextColor(100, 100, 100);
-doc.text('Placed on November 20, 2024', 26, y + 17);
-
-// Invoice + Print labels
+doc.text('Email Address', emailBoxX + 3, boxY + 3.5);
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(8);
 doc.setTextColor(17, 17, 17);
-doc.text('↓ Invoice', pw - 60, y + 5);
-doc.text('⎙ Print', pw - 32, y + 5);
+doc.text(CLIENT.email, emailBoxX + 3, boxY + 7);
 
 y += 30;
 
-// ══ DELIVERY PROGRESS ══════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════════════════
+// ORDER HEADER card
+// ════════════════════════════════════════════════════════════════════════════
+doc.setFillColor(...cardBg);
+doc.roundedRect(ML, y - 3, CW, 24, 2, 2, 'F');
+doc.setDrawColor(...cardBdr);
+doc.roundedRect(ML, y - 3, CW, 24, 2, 2, 'S');
+
+// Order reference
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(9);
+doc.setFontSize(13);
 doc.setTextColor(17, 17, 17);
-doc.text('Delivery Progress', 20, y);
+doc.text('Order ' + TRACKING_NUMBER, ML + 6, y + 4);
+
+// Status badge
+doc.setFillColor(254, 243, 199);
+doc.roundedRect(ML + 6, y + 7, 46, 6, 1.5, 1.5, 'F');
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(7);
+doc.setTextColor(146, 64, 14);
+doc.text('Awaiting Warehouse', ML + 29, y + 11, { align: 'center' });
+
+// Date
+doc.setFont('helvetica', 'normal');
+doc.setFontSize(8);
+doc.setTextColor(110, 110, 110);
+doc.text('Placed on November 20, 2024', ML + 6, y + 18.5);
+
+// Invoice + Print — right side, using plain ASCII
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(8);
+doc.setTextColor(17, 17, 17);
+doc.text('[Invoice]', pw - MR - 42, y + 5);
+doc.text('[Print]',   pw - MR - 15, y + 5);
+
+y += 32;
+
+// ════════════════════════════════════════════════════════════════════════════
+// DELIVERY PROGRESS
+// ════════════════════════════════════════════════════════════════════════════
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(9.5);
+doc.setTextColor(17, 17, 17);
+doc.text('Delivery Progress', ML, y);
+
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Estimated delivery: Dec 10 – 15, 2024', 20, y + 4.5);
-y += 10;
+doc.setTextColor(110, 110, 110);
+doc.text('Estimated delivery: Dec 10 - 15, 2024', ML, y + 5);
 
-// Grey track
-const trackY  = y + 6;
-const trackX1 = 28;
-const trackX2 = pw - 28;
-const gap     = (trackX2 - trackX1) / (MILESTONES.length - 1);
+y += 12;
 
-doc.setDrawColor(220, 215, 200);
-doc.setLineWidth(2.5);
+// Track line
+const trackY  = y + 5;
+const trackX1 = ML + 10;
+const trackX2 = pw - MR - 10;
+const nodeGap = (trackX2 - trackX1) / (MILESTONES.length - 1);
+
+// Full grey track
+doc.setDrawColor(220, 215, 205);
+doc.setLineWidth(2.2);
 doc.line(trackX1, trackY, trackX2, trackY);
 
-// Gold progress
-const progressX = trackX1 + gap * (ACTIVE_MILESTONE + 0.15);
+// Gold progress (up to half-way between node 1 and node 2)
+const progressX = trackX1 + nodeGap * (ACTIVE_MILESTONE + 0.12);
 doc.setDrawColor(201, 162, 39);
 doc.line(trackX1, trackY, progressX, trackY);
 doc.setLineWidth(0.3);
 
-// Nodes
-MILESTONES.forEach((label, i) => {
-  const cx   = trackX1 + gap * i;
+// Nodes + labels
+MILESTONES.forEach((m, i) => {
+  const cx   = trackX1 + nodeGap * i;
   const done = i <= ACTIVE_MILESTONE;
 
   if (done) {
-    doc.setFillColor(201, 162, 39);
-    doc.circle(cx, trackY, 3, 'F');
-    doc.setDrawColor(255, 255, 255);
-    doc.setLineWidth(0.7);
-    doc.line(cx - 1.3, trackY, cx - 0.3, trackY + 1.3);
-    doc.line(cx - 0.3, trackY + 1.3, cx + 1.5, trackY - 1);
-    doc.setLineWidth(0.3);
+    drawDoneCircle(doc, cx, trackY);
   } else {
-    doc.setFillColor(240, 237, 232);
-    doc.circle(cx, trackY, 2.5, 'F');
+    drawPendingCircle(doc, cx, trackY);
   }
 
-  const dates = ['Nov 20', 'Nov 20', 'Pending', 'Pending'];
   doc.setFont('helvetica', done ? 'bold' : 'normal');
-  doc.setFontSize(7);
+  doc.setFontSize(7.5);
   doc.setTextColor(done ? 17 : 150, done ? 17 : 150, done ? 17 : 150);
-  doc.text(label, cx, trackY + 7, { align: 'center' });
+  doc.text(m.label, cx, trackY + 7, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.5);
-  doc.setTextColor(100, 100, 100);
-  doc.text(dates[i], cx, trackY + 10.5, { align: 'center' });
+  doc.setTextColor(110, 110, 110);
+  doc.text(m.date, cx, trackY + 11, { align: 'center' });
 });
 
 y += 24;
 
-// ══ ORDER TIMELINE ═════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════════════════
+// ORDER TIMELINE
+// ════════════════════════════════════════════════════════════════════════════
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(9);
+doc.setFontSize(9.5);
 doc.setTextColor(17, 17, 17);
-doc.text('Order Timeline', 20, y);
-y += 7;
+doc.text('Order Timeline', ML, y);
+y += 8;
+
+const circleX = ML + 5;
 
 TIMELINE.forEach((step, i) => {
-  const cx     = 24.5;
   const isLast = i === TIMELINE.length - 1;
+  const faded  = !step.done && !step.active;
+  const rowH   = 12;
 
-  if (step.done) {
-    doc.setFillColor(201, 162, 39);
-    doc.circle(cx, y - 0.5, 2.5, 'F');
-    doc.setDrawColor(255, 255, 255);
-    doc.setLineWidth(0.6);
-    doc.line(cx - 1.2, y - 0.5, cx - 0.2, y + 0.8);
-    doc.line(cx - 0.2, y + 0.8, cx + 1.4, y - 1.5);
-    doc.setLineWidth(0.3);
-  } else if (step.active) {
-    doc.setFillColor(255, 255, 255);
-    doc.circle(cx, y - 0.5, 2.5, 'F');
-    doc.setDrawColor(201, 162, 39);
-    doc.setLineWidth(0.8);
-    doc.circle(cx, y - 0.5, 2.5, 'S');
-    doc.setLineWidth(0.3);
-  } else {
-    doc.setFillColor(220, 215, 200);
-    doc.circle(cx, y - 0.5, 2, 'F');
-  }
-
+  // Connector line to next step
   if (!isLast) {
-    doc.setDrawColor(220, 215, 200);
+    doc.setDrawColor(220, 215, 205);
     doc.setLineWidth(0.5);
-    doc.line(cx, y + 2.5, cx, y + 9);
+    doc.line(circleX, y + 3, circleX, y + rowH + 1);
     doc.setLineWidth(0.3);
   }
 
-  const faded = !step.done && !step.active;
-  doc.setFont('helvetica', step.active ? 'bold' : 'normal');
+  // Circle
+  if (step.done) {
+    drawDoneCircle(doc, circleX, y + 0.5);
+  } else if (step.active) {
+    drawActiveCircle(doc, circleX, y + 0.5);
+  } else {
+    drawPendingCircle(doc, circleX, y + 0.5);
+  }
+
+  // Label
+  const labelX = ML + 13;
+  doc.setFont('helvetica', step.done || step.active ? 'bold' : 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(faded ? 160 : 17, faded ? 160 : 17, faded ? 160 : 17);
-  doc.text(step.label, 30, y);
+  doc.text(step.label, labelX, y + 1);
 
+  // "Pending" badge next to "Shipped"
   if (step.badge) {
-    doc.setFillColor(254, 243, 199);
     const lw = doc.getTextWidth(step.label);
-    doc.roundedRect(30 + lw + 2, y - 3.5, 14, 5, 1, 1, 'F');
+    doc.setFillColor(254, 243, 199);
+    doc.roundedRect(labelX + lw + 2, y - 2.5, 15, 5, 1, 1, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.5);
     doc.setTextColor(146, 64, 14);
-    doc.text(step.badge, 30 + lw + 9, y - 0.5, { align: 'center' });
+    doc.text('Pending', labelX + lw + 9.5, y + 0.8, { align: 'center' });
   }
 
+  // Sub-text
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.setTextColor(100, 100, 100);
-  doc.text(step.sub, 30, y + 4);
+  doc.setTextColor(faded ? 165 : 100, faded ? 165 : 100, faded ? 165 : 100);
+  doc.text(step.sub, labelX, y + 5.5);
 
-  doc.setTextColor(faded ? 170 : 100);
-  doc.text(step.date, pw - 20, y, { align: 'right' });
+  // Date — right aligned, clean
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(faded ? 170 : 110, faded ? 170 : 110, faded ? 170 : 110);
+  doc.text(step.date, pw - MR, y + 1, { align: 'right' });
 
-  y += 12;
+  y += rowH;
 });
 
-y += 2;
+y += 4;
 
-// ══ TRACKING INFORMATION ═══════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════════════════
+// TRACKING INFORMATION
+// ════════════════════════════════════════════════════════════════════════════
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(9);
+doc.setFontSize(9.5);
 doc.setTextColor(17, 17, 17);
-doc.text('Tracking Information', 20, y);
-y += 6;
+doc.text('Tracking Information', ML, y);
+y += 7;
 
-doc.setFillColor(252, 251, 248);
-doc.roundedRect(20, y - 3, pw - 40, 34, 2, 2, 'F');
-doc.setDrawColor(220, 215, 200);
-doc.roundedRect(20, y - 3, pw - 40, 34, 2, 2, 'S');
+const trackBoxH = 40;
+doc.setFillColor(...cardBg);
+doc.roundedRect(ML, y - 3, CW, trackBoxH, 2, 2, 'F');
+doc.setDrawColor(...cardBdr);
+doc.roundedRect(ML, y - 3, CW, trackBoxH, 2, 2, 'S');
 
-const col2 = pw / 2 + 4;
+const col1X = ML + 6;
+const col2X = ML + CW / 2 + 4;
 
-// Left column
+// Left col
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(8);
+doc.setFontSize(8.5);
 doc.setTextColor(17, 17, 17);
-doc.text('SF Express', 26, y + 4);
+doc.text('SF Express', col1X, y + 4);
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Tracking #', 26, y + 10);
+doc.setTextColor(110, 110, 110);
+doc.text('Tracking #', col1X, y + 10);
+
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(8.5);
 doc.setTextColor(201, 162, 39);
-doc.text(CARRIER_BARCODE, 26, y + 15);
+doc.text(CARRIER_BARCODE, col1X, y + 15);
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Status', 26, y + 21);
+doc.setTextColor(110, 110, 110);
+doc.text('Status', col1X, y + 22);
+
 doc.setFillColor(254, 243, 199);
-doc.roundedRect(26, y + 22.5, 42, 6, 1.5, 1.5, 'F');
+doc.roundedRect(col1X, y + 23.5, 48, 6, 1.5, 1.5, 'F');
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7);
 doc.setTextColor(146, 64, 14);
-doc.text('Awaiting Warehouse Receipt', 47, y + 26.5, { align: 'center' });
-
-// Right column
-doc.setFont('helvetica', 'normal');
-doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Last Update', col2, y + 4);
-doc.setFont('helvetica', 'normal');
-doc.setFontSize(8);
-doc.setTextColor(17, 17, 17);
-const luLines = doc.splitTextToSize('Order placed with supplier. Item not yet received at Guangzhou warehouse.', (pw / 2) - 14);
-luLines.forEach((l, li) => doc.text(l, col2, y + 9 + li * 4));
+doc.text('Awaiting Warehouse Receipt', col1X + 24, y + 27.5, { align: 'center' });
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Estimated Delivery', col2, y + 20);
+doc.setTextColor(110, 110, 110);
+doc.text('Estimated Delivery', col1X, y + 34);
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(9);
+doc.setFontSize(8.5);
 doc.setTextColor(17, 17, 17);
-doc.text('Dec 10 – 15, 2024', col2, y + 25);
+doc.text('Dec 10 - 15, 2024', col1X, y + 38.5);
+
+// Right col
+const rcW = CW / 2 - 10;
+
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(7.5);
+doc.setTextColor(110, 110, 110);
+doc.text('Last Update', col2X, y + 4);
 
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Last Location', col2, y + 30);
-doc.setFont('helvetica', 'bold');
-doc.setFontSize(8);
 doc.setTextColor(17, 17, 17);
-doc.text('Guangzhou, China', col2, y + 30 + 4);
+const luText  = 'Order placed with supplier. Item not yet received at Guangzhou warehouse.';
+const luLines = doc.splitTextToSize(luText, rcW);
+luLines.forEach((l, li) => doc.text(l, col2X, y + 9 + li * 4));
 
-y += 40;
-
-// ══ ORDER ITEMS ════════════════════════════════════════════════════════════
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(9);
-doc.setTextColor(17, 17, 17);
-doc.text('Order Items', 20, y);
-y += 6;
+doc.setFontSize(7.5);
+doc.setTextColor(110, 110, 110);
+doc.text('Last Location', col2X, y + 24);
 
-// Header row
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(8.5);
+doc.setTextColor(17, 17, 17);
+doc.text('Guangzhou, China', col2X, y + 29);
+
+y += trackBoxH + 7;
+
+// ════════════════════════════════════════════════════════════════════════════
+// ORDER ITEMS
+// ════════════════════════════════════════════════════════════════════════════
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(9.5);
+doc.setTextColor(17, 17, 17);
+doc.text('Order Items', ML, y);
+y += 7;
+
+// Table header
 doc.setFillColor(245, 244, 240);
-doc.rect(20, y - 2, pw - 40, 7, 'F');
+doc.rect(ML, y - 2.5, CW, 8, 'F');
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7.5);
 doc.setTextColor(17, 17, 17);
-doc.text('Item Description', 25, y + 2.5);
-doc.text('Amount (NGN)', pw - 25, y + 2.5, { align: 'right' });
+doc.text('Item Description', ML + 5, y + 2.5);
+doc.text('Amount (NGN)', pw - MR - 5, y + 2.5, { align: 'right' });
 y += 9;
 
 LINES.forEach((line, i) => {
+  // Alternate row bg
   if (i % 2 === 1) {
     doc.setFillColor(252, 251, 248);
-    doc.rect(20, y - 2.5, pw - 40, 11, 'F');
+    doc.rect(ML, y - 2.5, CW, 12, 'F');
   }
+
+  // Item name
   doc.setFont('helvetica', i === 0 ? 'bold' : 'normal');
-  doc.setFontSize(8);
+  doc.setFontSize(8.5);
   doc.setTextColor(17, 17, 17);
-  const desc = doc.splitTextToSize(line.description, pw - 80);
-  doc.text(desc[0], 25, y + 1.5);
+  const descW = CW * 0.6;
+  const dLines = doc.splitTextToSize(line.description, descW);
+  doc.text(dLines[0], ML + 5, y + 2);
+
+  // Category + qty
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
-  doc.setTextColor(100, 100, 100);
-  doc.text(`${line.category}  •  ${line.qty}`, 25, y + 6);
+  doc.setTextColor(110, 110, 110);
+  doc.text(line.category + '  |  ' + line.qty, ML + 5, y + 6.5);
+
+  // Amount — right column
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(17, 17, 17);
-  doc.text(ngn(line.amount), pw - 25, y + 1.5, { align: 'right' });
+  doc.text(ngn(line.amount), pw - MR - 5, y + 2, { align: 'right' });
+
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
-  doc.setTextColor(100, 100, 100);
-  doc.text(ngn(line.amount) + ' total', pw - 25, y + 6, { align: 'right' });
-  y += 12;
-  doc.setDrawColor(240, 237, 232);
-  doc.line(20, y - 2, pw - 20, y - 2);
+  doc.setTextColor(110, 110, 110);
+  doc.text(ngn(line.amount) + ' total', pw - MR - 5, y + 6.5, { align: 'right' });
+
+  y += 13;
+
+  // Row divider
+  doc.setDrawColor(238, 235, 230);
+  doc.setLineWidth(0.3);
+  doc.line(ML, y - 2, pw - MR, y - 2);
 });
 
-// Total
-y += 3;
+// Total row
+y += 2;
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(8);
-doc.setTextColor(100, 100, 100);
-doc.text(`${LINES.length} items`, 25, y);
+doc.setTextColor(110, 110, 110);
+doc.text(LINES.length + ' items', ML + 5, y);
+
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(10);
 doc.setTextColor(17, 17, 17);
-doc.text('Total:', pw - 65, y);
+doc.text('Total:', pw - MR - 60, y);
+
 doc.setFontSize(13);
 doc.setTextColor(176, 126, 16);
-doc.text(ngn(TOTAL), pw - 20, y, { align: 'right' });
+doc.text(ngn(TOTAL), pw - MR - 5, y, { align: 'right' });
 
-y += 10;
+y += 12;
 
-// ══ SHIPPING ADDRESS + PAYMENT METHOD ══════════════════════════════════════
-if (y + 38 > ph - 30) { doc.addPage(); y = 20; }
+// ════════════════════════════════════════════════════════════════════════════
+// SHIPPING ADDRESS + PAYMENT METHOD  (side by side)
+// ════════════════════════════════════════════════════════════════════════════
+if (y + 42 > ph - 32) { doc.addPage(); y = 24; }
 
-const halfW = (pw - 48) / 2;
+const halfCW  = (CW - 8) / 2;
+const boxH    = 42;
 
-// Shipping box
-doc.setFillColor(252, 251, 248);
-doc.roundedRect(20, y, halfW, 36, 2, 2, 'F');
-doc.setDrawColor(220, 215, 200);
-doc.roundedRect(20, y, halfW, 36, 2, 2, 'S');
+// — Shipping Address —
+doc.setFillColor(...cardBg);
+doc.roundedRect(ML, y, halfCW, boxH, 2, 2, 'F');
+doc.setDrawColor(...cardBdr);
+doc.roundedRect(ML, y, halfCW, boxH, 2, 2, 'S');
 
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Shipping Address', 26, y + 6);
+doc.setTextColor(110, 110, 110);
+doc.text('Shipping Address', ML + 6, y + 7);
+
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(9);
 doc.setTextColor(17, 17, 17);
-doc.text(CLIENT.name, 26, y + 12);
+doc.text(CLIENT.name, ML + 6, y + 14);
+
+doc.setFont('helvetica', 'normal');
+doc.setFontSize(8);
+doc.setTextColor(80, 80, 80);     // explicitly set dark grey — not gold
+doc.text(CLIENT.address, ML + 6, y + 20);
+doc.text(CLIENT.state, ML + 6, y + 25);
+doc.text('Nigeria', ML + 6, y + 30);
+doc.text(CLIENT.phone, ML + 6, y + 35);
+
+// — Payment Method —
+const payX = ML + halfCW + 8;
+
+doc.setFillColor(...cardBg);
+doc.roundedRect(payX, y, halfCW, boxH, 2, 2, 'F');
+doc.setDrawColor(...cardBdr);
+doc.roundedRect(payX, y, halfCW, boxH, 2, 2, 'S');
+
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(7.5);
+doc.setTextColor(110, 110, 110);
+doc.text('Payment Method', payX + 6, y + 7);
+
+doc.setFont('helvetica', 'bold');
+doc.setFontSize(9);
+doc.setTextColor(17, 17, 17);
+doc.text('Bank Transfer', payX + 6, y + 14);
+
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(8);
 doc.setTextColor(80, 80, 80);
-doc.text(CLIENT.address, 26, y + 17);
-doc.text(CLIENT.state, 26, y + 21.5);
-doc.text('Nigeria', 26, y + 26);
-doc.text('+' + CLIENT.phone, 26, y + 30.5);
-
-// Payment box
-const payX = 20 + halfW + 8;
-doc.setFillColor(252, 251, 248);
-doc.roundedRect(payX, y, halfW, 36, 2, 2, 'F');
-doc.setDrawColor(220, 215, 200);
-doc.roundedRect(payX, y, halfW, 36, 2, 2, 'S');
+doc.text('Via OPay Digital Services', payX + 6, y + 20);
+doc.text('Ref: OPY20241120CEANOH', payX + 6, y + 25);
+doc.text('Total: ' + ngn(TOTAL), payX + 6, y + 30);
 
 doc.setFont('helvetica', 'bold');
-doc.setFontSize(7.5);
-doc.setTextColor(100, 100, 100);
-doc.text('Payment Method', payX + 6, y + 6);
-doc.setFont('helvetica', 'bold');
-doc.setFontSize(9);
-doc.setTextColor(17, 17, 17);
-doc.text('Bank Transfer', payX + 6, y + 12);
-doc.setFont('helvetica', 'normal');
-doc.setFontSize(8);
-doc.setTextColor(80, 80, 80);
-doc.text('Via OPay Digital Services', payX + 6, y + 17);
-doc.text('Ref: OPY20241120CEANOH', payX + 6, y + 21.5);
-doc.text(`Total: ${ngn(TOTAL)}`, payX + 6, y + 26);
-doc.setFont('helvetica', 'bold');
-doc.setFontSize(8);
-doc.setTextColor(16, 120, 50);
-doc.text('FULLY PAID  ✓', payX + 6, y + 31);
+doc.setFontSize(8.5);
+doc.setTextColor(16, 120, 50);    // green
+doc.text('FULLY PAID', payX + 6, y + 37);
 
-y += 44;
+y += boxH + 10;
 
-// ══ NEED HELP footer ═══════════════════════════════════════════════════════
-if (y + 22 > ph - 20) { doc.addPage(); y = 20; }
+// ════════════════════════════════════════════════════════════════════════════
+// NEED HELP footer
+// ════════════════════════════════════════════════════════════════════════════
+if (y + 26 > ph - 22) { doc.addPage(); y = 24; }
 
-doc.setFillColor(252, 251, 248);
-doc.roundedRect(20, y, pw - 40, 20, 2, 2, 'F');
-doc.setDrawColor(220, 215, 200);
-doc.roundedRect(20, y, pw - 40, 20, 2, 2, 'S');
+doc.setFillColor(...cardBg);
+doc.roundedRect(ML, y, CW, 22, 2, 2, 'F');
+doc.setDrawColor(...cardBdr);
+doc.roundedRect(ML, y, CW, 22, 2, 2, 'S');
 
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(9);
 doc.setTextColor(17, 17, 17);
-doc.text('Need Help With Your Order?', pw / 2, y + 7, { align: 'center' });
+doc.text('Need Help With Your Order?', pw / 2, y + 8, { align: 'center' });
+
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(7.5);
 doc.setTextColor(100, 100, 100);
-doc.text('Our support team is here to help you at any questions.', pw / 2, y + 12, { align: 'center' });
+doc.text('Our support team is here to help you with any questions.', pw / 2, y + 13, { align: 'center' });
+
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7.5);
 doc.setTextColor(201, 162, 39);
-doc.text('Contact Support: 0810 013 0714  |  wa.me/2348100130714', pw / 2, y + 17, { align: 'center' });
+doc.text('Contact Support: 0810 013 0714  |  WhatsApp: wa.me/2348100130714', pw / 2, y + 18.5, { align: 'center' });
 
-// ══ Page footer seal ═══════════════════════════════════════════════════════
-const sealY = ph - 14;
+y += 30;
+
+// ════════════════════════════════════════════════════════════════════════════
+// PAGE FOOTER SEAL
+// ════════════════════════════════════════════════════════════════════════════
+const sealY = ph - 13;
+
 if (logoData) {
-  try { doc.addImage(logoData, 'PNG', pw / 2 - 5, sealY - 20, 10, 10); } catch(e) {}
+  try { doc.addImage(logoData, 'PNG', pw / 2 - 5, sealY - 20, 10, 10); } catch (_) {}
 }
+
 doc.setFont('helvetica', 'bold');
 doc.setFontSize(7);
 doc.setTextColor(201, 162, 39);
-doc.text('BUYSMART PROCUREMENT LIMITED', pw / 2, sealY - 2, { align: 'center' });
+doc.text('BUYSMART PROCUREMENT LIMITED', pw / 2, sealY - 2.5, { align: 'center' });
+
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(6.5);
 doc.setTextColor(140, 140, 140);
-doc.text('OFFICIAL MANAGEMENT SEAL  •  RC REGISTERED  •  LAGOS, NIGERIA', pw / 2, sealY + 1.5, { align: 'center' });
+doc.text('OFFICIAL MANAGEMENT SEAL  |  RC REGISTERED  |  LAGOS, NIGERIA', pw / 2, sealY + 1.5, { align: 'center' });
 
-// ── Save file ──────────────────────────────────────────────────────────────
-const filename = `Chinenye-Esther-Anoh-Tracking-${TRACKING_NUMBER}.pdf`;
+// ─── Save ─────────────────────────────────────────────────────────────────────
+const filename = 'Chinenye-Esther-Anoh-Tracking-BSP-NG-CEA47-v2.pdf';
 const outPath  = join(ROOT, filename);
-
-// jsPDF in Node returns a Buffer via output('arraybuffer')
-const arrayBuffer = doc.output('arraybuffer');
-writeFileSync(outPath, Buffer.from(arrayBuffer));
-
-console.log(`\n✅  PDF saved to:\n   ${outPath}\n`);
+writeFileSync(outPath, Buffer.from(doc.output('arraybuffer')));
+console.log('\n  PDF saved to:\n   ' + outPath + '\n');
