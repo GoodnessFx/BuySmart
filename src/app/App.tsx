@@ -29,6 +29,7 @@ import { getPostBySlug } from "./blog";
 import { CookieConsent, getConsent } from "./cookie-consent";
 import { ShipmentList } from "./components/shipments/ShipmentList";
 import { PublicTrackingPage } from "./components/shipments/PublicTrackingPage";
+import { ChinenyeTrackingPage } from "./components/shipments/ChinenyeTrackingPage";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
 import { OfflineBanner } from "./components/offline/OfflineBanner";
 import LoginPage from "./components/auth/LoginPage";
@@ -36,6 +37,7 @@ import { AdminDashboard } from "./components/auth/AdminDashboard";
 import { PublicInvoicePage } from "./components/invoice/PublicInvoicePage";
 import { ClientDashboard } from "./components/auth/ClientDashboard";
 import { getTawkConfig } from "./lib/auth";
+import { seedChinenye } from "./lib/chinenye-seed";
 
 
 function buildLocalBusinessSchema() {
@@ -173,7 +175,6 @@ function getInitialRoute(): string {
     if (hash.startsWith("#invoice")) return "/invoice";
     const path = normalizePath(window.location.pathname);
     if (path.startsWith("/invoice")) return "/invoice";
-    if (path.startsWith("/track")) return "/track";
     return path;
   } catch {
     return normalizePath(window.location.pathname);
@@ -192,6 +193,11 @@ export default function App() {
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  // Seed Chinenye Esther Anoh's client profile, invoice, receipt and shipment
+  // into localStorage once so the admin desk and client portal show her records
+  // the first time the app loads on any device.
+  useEffect(() => { seedChinenye(); }, []);
 
 
   useEffect(() => {
@@ -369,6 +375,9 @@ export default function App() {
         return <BuySmartAiPage />;
       case "/shipments":
         return <ShipmentList />;
+      case "/track/chinenye-esther-anoh":
+      case "/track/chinenye":
+        return <ChinenyeTrackingPage />;
       case "/track":
         return <PublicTrackingPage />;
       case "/settings":
