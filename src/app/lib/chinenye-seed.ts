@@ -1,12 +1,12 @@
 /**
  * BuySmart — Chinenye Esther Anoh client seed.
  *
- * Creates her client profile, invoice, receipt, and first shipment
- * (wig order — yet to be received at warehouse) in localStorage so the
- * admin desk, client dashboard, and public tracking page all show real data
- * immediately on any device.
+ * Creates and ALWAYS keeps her client profile, invoice, receipt, and shipment
+ * current in localStorage — even if she already had an account from an earlier
+ * login.  The seed merges into the existing account by email so her client-
+ * portal session always shows her data.
  *
- * Call seedChinenye() on every app load — it is fully idempotent.
+ * Call seedChinenye() on every app load — safe to run repeatedly.
  */
 
 import {
@@ -18,6 +18,7 @@ import {
   getStoredInvoices,
   getStoredReceipts,
   getStoredShipments,
+  findClientByEmail,
   type ClientProfile,
   type InvoiceRecord,
   type ReceiptRecord,
@@ -34,11 +35,7 @@ export const CHINENYE_RECEIPT_NUMBER  = 'BSP-REC-2024-CEA-01';
 export const CHINENYE_SHIPMENT_ID     = 'ship-chinenye-wig-001';
 export const CHINENYE_TRACKING_NUMBER = 'BSP-NG-CEA47';
 export const CHINENYE_CARRIER_BARCODE = 'SF5168981159180';
-
-// Login credentials — she uses these at /login (Client Portal tab).
-// The portal accepts any password >= 4 chars; it looks up the account by email.
-export const CHINENYE_EMAIL    = 'chinenyeanoh@gmail.com';
-export const CHINENYE_PASSWORD = 'Chinenye2024';
+export const CHINENYE_EMAIL           = 'chinenyeanoh@gmail.com';
 
 // ─── Client profile ───────────────────────────────────────────────────────────
 export const CHINENYE_CLIENT: ClientProfile = {
@@ -178,20 +175,69 @@ export const CHINENYE_SHIPMENT: ShipmentItem = {
 };
 
 // ─── Seed ─────────────────────────────────────────────────────────────────────
+/**
+ * Always keeps Chinenye's records current.
+ *
+ * Key behaviour:
+ * 1. If she already has an account from a prior login (different ID, same email)
+ *    we MERGE her data into that existing account so the portal session finds her
+ *    records via email-matching.
+ * 2. The invoice, receipt and shipment are ALWAYS written (upsert) so they can
+ *    never go missing even when the browser's localStorage is cleared.
+ * 3. We also stamp the invoice/receipt/shipment with the REAL client ID that the
+ *    portal session resolves to, so ID-based matching works too.
+ */
 export function seedChinenye(): void {
   try {
-    if (!getStoredClients().some((c) => c.id === CHINENYE_CLIENT_ID)) {
-      saveClient(CHINENYE_CLIENT);
-    }
-    if (!getStoredInvoices().some((i) => i.id === CHINENYE_INVOICE_ID)) {
-      saveInvoice(CHINENYE_INVOICE);
-    }
-    if (!getStoredReceipts().some((r) => r.id === CHINENYE_RECEIPT_ID)) {
-      saveReceipt(CHINENYE_RECEIPT);
-    }
-    if (!getStoredShipments().some((s) => s.id === CHINENYE_SHIPMENT_ID)) {
-      saveShipment(CHINENYE_SHIPMENT);
-    }
+    // ── 1. Resolve the real client record for this browser ───────────────────
+    // If she signed in before this seed was deployed, her account was auto-
+    // created with a random ID.  Find it by email and merge so the portal
+    // session's email-match always finds her records.
+    const existing = findClientByEmail(CHINENYE_EMAIL);
+    const resolvedId   = existing?.id   || CHINENYE_CLIENT_ID;
+    const resolvedCode = existing?.clientCode || CHINENYE_CLIENT_CODE;
+
+    // Merge — keep any name/phone the client filled in themselves, but always
+    // upgrade her record with the full display name and client code.
+    const mergedClient: ClientProfile = {
+      ...CHINENYE_CLIENT,
+      id:         resolvedId,
+      clientCode: resolvedCode,
+      name: (existing?.name && existing.name !== 'chinenyeanoh' && existing.name !== CHINENYE_EMAIL.split('@')[0])
+              ? existing.name
+              : CHINENYE_CLIENT.name,
+      phone: (existing?.phone && existing.phone !== '0810 013 0714')
+               ? existing.phone
+               : CHINENYE_CLIENT.phone,
+      whatsapp: (existing?.whatsapp && existing.whatsapp !== '0810 013 0714' && existing.whatsapp !== '+2348100130714')
+                  ? existing.whatsapp
+                  : CHINENYE_CLIENT.whatsapp,
+    };
+    // Always write — saveClient upserts by id OR email, so this updates in place.
+    saveClient(mergedClient);
+
+    // ── 2. Always upsert invoice ─────────────────────────────────────────────
+    // Stamp with BOTH the resolved client ID and email so every match path hits.
+    saveInvoice({
+      ...CHINENYE_INVOICE,
+      clientId:    resolvedId,
+      clientEmail: CHINENYE_EMAIL,
+    });
+
+    // ── 3. Always upsert receipt ─────────────────────────────────────────────
+    saveReceipt({
+      ...CHINENYE_RECEIPT,
+      clientEmail: CHINENYE_EMAIL,
+    });
+
+    // ── 4. Always upsert shipment ────────────────────────────────────────────
+    saveShipment({
+      ...CHINENYE_SHIPMENT,
+      assignedClientId:   resolvedId,
+      assignedClientCode: resolvedCode,
+      clientEmail:        CHINENYE_EMAIL,
+    });
+
   } catch {
     // Never crash the app if localStorage is unavailable.
   }

@@ -182,6 +182,10 @@ function getInitialRoute(): string {
 }
 
 export default function App() {
+  // Run seed synchronously before first render so ClientDashboard's useEffect
+  // always finds Chinenye's data already in localStorage when it loads state.
+  seedChinenye();
+
   const [currentPath, setCurrentPath] = useState(getInitialRoute);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState("");
@@ -193,11 +197,6 @@ export default function App() {
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
-
-  // Seed Chinenye Esther Anoh's client profile, invoice, receipt and shipment
-  // into localStorage once so the admin desk and client portal show her records
-  // the first time the app loads on any device.
-  useEffect(() => { seedChinenye(); }, []);
 
 
   useEffect(() => {
