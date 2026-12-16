@@ -104,6 +104,7 @@ const LINE_LABELS: Record<LineType, string> = {
   packing: 'Packing & Protective Crating Fee',
   service: 'Procurement & Inspection Agency Fee',
   exchange: 'Exchange Conversion Charges',
+  adjustment: 'Supplier Difference Adjustment',
 };
 
 type AdminTab = 'invoices' | 'ai-invoice' | 'receipts' | 'shipments' | 'clients' | 'rates' | 'reports';
@@ -2352,6 +2353,7 @@ Thank you for choosing Buysmart Procurement Limited.`;
                           <option value="packing">Packing &amp; Wooden Crating</option>
                           <option value="service">Sourcing &amp; Inspection Agency</option>
                           <option value="exchange">Exchange Conversion Charges</option>
+                          <option value="adjustment">Supplier Difference Adjustment</option>
                         </select>
                       </div>
 

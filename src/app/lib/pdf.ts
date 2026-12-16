@@ -19,6 +19,7 @@ const LINE_LABELS: Record<LineType, string> = {
   packing: 'Packing & Protective Crating Fee',
   service: 'Procurement & Inspection Agency Fee',
   exchange: 'Exchange Conversion Charges',
+  adjustment: 'Supplier Difference Adjustment',
 };
 
 /**
@@ -347,13 +348,17 @@ export async function createInvoicePDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   const paymentStatusLines = doc.splitTextToSize(paymentStatusText, pageWidth - 52) as string[];
-  const accountBlockHeight = COMPANY_BANK_ACCOUNTS.length * 15;
-  const paymentLabelOffset = 12 + accountBlockHeight + 4;
+  const accountSummary = COMPANY_BANK_ACCOUNTS.map(
+    (account) => `${account.shortName} • Acct: ${account.accountNumber} • ${account.accountName}`
+  ).join(' | ');
+  const accountLines = doc.splitTextToSize(accountSummary, pageWidth - 52) as string[];
+  const accountTextOffset = 10;
+  const paymentLabelOffset = accountTextOffset + accountLines.length * 4 + 3;
   const paymentTextOffset = paymentLabelOffset + 5;
-  const bankBoxHeight = paymentTextOffset + (paymentStatusLines.length - 1) * 4.5 + 8;
+  const bankBoxHeight = paymentTextOffset + (paymentStatusLines.length - 1) * 4.5 + 7;
 
   y = totalBoxY + totalBoxHeight + 11;
-  if (y + bankBoxHeight + 34 > pageHeight - 28) {
+  if (y + bankBoxHeight + 24 > pageHeight - 28) {
     doc.addPage();
     y = 30;
     doc.setFont('helvetica', 'bold');
@@ -372,22 +377,11 @@ export async function createInvoicePDF(
   doc.setTextColor(17, 17, 17);
   doc.text('OFFICIAL OPay SETTLEMENT ACCOUNT:', 26, y);
 
-  COMPANY_BANK_ACCOUNTS.forEach((account, index) => {
-    const rowY = y + 10 + index * 15;
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(17, 17, 17);
-    doc.text(account.bankName, 26, rowY);
-
-    doc.setFontSize(15);
-    doc.setTextColor(176, 126, 16);
-    doc.text(account.accountNumber, 26, rowY + 7);
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(60, 60, 60);
-    doc.text(account.accountName, 70, rowY + 7);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(60, 60, 60);
+  accountLines.forEach((line, index) => {
+    doc.text(line, 26, y + accountTextOffset + index * 4);
   });
 
   doc.setFont('helvetica', 'bold');
@@ -829,7 +823,10 @@ export async function createReceiptPDF(
 /**
  * Download Official BuySmart Receipt with Logo, Watermark & Official Stamp
  */
-export async function downloadReceiptPDF(rec: ReceiptRecord): Promise<void> {
-  const doc = await createReceiptPDF(rec);
+export async function downloadReceiptPDF(
+  rec: ReceiptRecord,
+  options: ReceiptPDFOptions = {}
+): Promise<void> {
+  const doc = await createReceiptPDF(rec, options);
   doc.save(`BuySmart-Receipt-${rec.receiptNumber}.pdf`);
 }

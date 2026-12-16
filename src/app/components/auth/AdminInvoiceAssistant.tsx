@@ -36,6 +36,7 @@ const LINE_LABELS: Record<LineType, string> = {
   packing: 'Packing',
   service: 'Service',
   exchange: 'Exchange',
+  adjustment: 'Supplier Adjustment',
 };
 
 const SAMPLE_REQUEST = `Name: Chinenye Esther Anoh

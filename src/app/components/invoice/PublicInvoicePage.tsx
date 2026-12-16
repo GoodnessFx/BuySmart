@@ -38,6 +38,7 @@ const LINE_LABELS: Record<LineType, string> = {
   packing: 'Packing & Protective Crating Fee',
   service: 'Procurement & Inspection Agency Fee',
   exchange: 'Exchange Conversion Charges',
+  adjustment: 'Supplier Difference Adjustment',
 };
 
 export function PublicInvoicePage() {

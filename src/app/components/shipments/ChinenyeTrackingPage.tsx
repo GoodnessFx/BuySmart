@@ -10,7 +10,7 @@
  * - Delivery Progress bar with 4 milestone nodes
  * - Order Timeline with dated steps
  * - Tracking Information card
- * - Order Items table
+ * - Invoice breakdown
  * - Shipping Address + Payment Method side-by-side
  * - Need Help footer
  */
@@ -34,7 +34,13 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
-import { getBuySmartLogoBase64 } from '../../lib/pdf';
+import type { LineType } from '../../lib/auth';
+import {
+  downloadInvoicePDF,
+  downloadReceiptPDF,
+  getBuySmartLogoBase64,
+  type ReceiptPDFOptions,
+} from '../../lib/pdf';
 import {
   CHINENYE_SHIPMENT,
   CHINENYE_INVOICE,
@@ -51,14 +57,38 @@ function ngn(amount: number): string {
   return 'NGN\u00A0' + amount.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// 4 milestone nodes shown in the progress bar (matching reference image)
+const TRACKER_UPDATED = '16 Dec 2026';
+const FOURTH_ITEM_ETA = '20 Dec 2026';
+const TRACKER_STATUS = 'First 3 arrived in Lagos — awaiting pickup';
+const RECEIPT_CATEGORY_BY_LINE_TYPE: Record<LineType, string> = {
+  goods: 'Goods Purchase',
+  freight: 'Air Freight',
+  customs: 'Customs & Clearing',
+  packing: 'Packing & Crating',
+  service: 'Agency Service Fee',
+  exchange: 'Exchange Conversion Charges',
+  adjustment: 'Supplier Difference Adjustment',
+};
+const CHINENYE_RECEIPT_PDF_OPTIONS: ReceiptPDFOptions = {
+  items: CHINENYE_INVOICE.lines.map((line) => ({
+    description: line.description,
+    category: RECEIPT_CATEGORY_BY_LINE_TYPE[line.type],
+    quantity: line.weight ? `${line.weight} kg` : `${line.quantity} unit`,
+    amount: line.amount,
+  })),
+  subtotal: CHINENYE_INVOICE.subtotal,
+  total: CHINENYE_INVOICE.total,
+  dueDate: CHINENYE_INVOICE.dueDate,
+  clientAddress: CHINENYE_CLIENT.address,
+};
+
 const MILESTONES = [
-  { label: 'Ordered',     date: 'Nov 20' },
-  { label: 'Confirmed',   date: 'Nov 20' },
-  { label: 'Shipped',     date: 'Pending' },
-  { label: 'Delivered',   date: 'Pending' },
+  { label: 'Order placed',       date: 'Nov 20' },
+  { label: 'First 3 arrived',    date: 'Dec 16' },
+  { label: 'Awaiting pickup',    date: 'Dec 16' },
+  { label: 'Future Wig ETA',     date: 'Dec 20' },
 ];
-const ACTIVE_MILESTONE = 1; // 0-indexed — "Confirmed" is current
+const ACTIVE_MILESTONE = 2;
 
 // Full timeline steps
 const TIMELINE = [
@@ -70,31 +100,23 @@ const TIMELINE = [
     active: false,
   },
   {
-    label: 'Order Confirmed',
-    sub: "We've confirmed your order and payment",
-    date: '2024-11-20 11:45 AM',
+    label: 'First three items arrived in Lagos',
+    sub: 'The first three items are awaiting pickup',
+    date: TRACKER_UPDATED,
     done: true,
     active: false,
   },
   {
-    label: 'Order Processed',
-    sub: 'Your items are being prepared for shipment',
-    date: '2024-11-20 12:15 PM',
-    done: true,
-    active: false,
-  },
-  {
-    label: 'Shipped',
-    sub: 'Item not yet received at warehouse — awaiting dispatch',
-    date: 'Pending',
+    label: 'Awaiting pickup',
+    sub: 'First three items are in Lagos and waiting for pickup',
+    date: TRACKER_UPDATED,
     done: false,
     active: true,
-    badge: 'Pending',
   },
   {
-    label: 'Delivered',
-    sub: 'Expected delivery: Dec 10–15, 2024',
-    date: 'Dec 10–15, 2024',
+    label: 'Fourth item — Future Wig',
+    sub: `Estimated arrival: ${FOURTH_ITEM_ETA}`,
+    date: FOURTH_ITEM_ETA,
     done: false,
     active: false,
   },
@@ -167,23 +189,22 @@ async function generateTrackingPDF(): Promise<void> {
 
   // Status badge
   doc.setFillColor(254, 243, 199);
-  doc.roundedRect(26, y + 6, 44, 6, 1, 1, 'F');
+  doc.roundedRect(26, y + 6, 58, 6, 1, 1, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7);
   doc.setTextColor(146, 64, 14);
-  doc.text('Awaiting Warehouse', 48, y + 10, { align: 'center' });
+  doc.text('Partially Arrived', 55, y + 10, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(100, 100, 100);
-  doc.text('Placed on November 20, 2024', 26, y + 15.5);
+  doc.text(`Updated ${TRACKER_UPDATED}`, 26, y + 15.5);
 
-  // Invoice + Print labels (right side)
+  // Invoice reference (right side)
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(17, 17, 17);
-  doc.text('\u2193 Invoice', pw - 55, y + 4);
-  doc.text('\u{1F5A8} Print', pw - 32, y + 4);
+  doc.text(`Invoice ${CHINENYE_INVOICE.invoiceNumber}`, pw - 26, y + 4, { align: 'right' });
 
   y += 28;
 
@@ -195,7 +216,7 @@ async function generateTrackingPDF(): Promise<void> {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 100, 100);
-  doc.text('Estimated delivery: Dec 10–15, 2024', 20, y + 4.5);
+  doc.text(`First three items awaiting pickup. Future Wig ETA: ${FOURTH_ITEM_ETA}`, 20, y + 4.5);
 
   y += 10;
 
@@ -211,8 +232,8 @@ async function generateTrackingPDF(): Promise<void> {
   doc.setLineWidth(2.5);
   doc.line(trackX1, trackY, trackX2, trackY);
 
-  // Gold progress (up to active + 0.5)
-  const progressX = trackX1 + gap * (ACTIVE_MILESTONE + 0.15);
+  // Gold progress through the current pickup-waiting milestone.
+  const progressX = trackX1 + gap * ACTIVE_MILESTONE;
   doc.setDrawColor(201, 162, 39);
   doc.line(trackX1, trackY, progressX, trackY);
   doc.setLineWidth(0.3);
@@ -220,7 +241,7 @@ async function generateTrackingPDF(): Promise<void> {
   // Nodes + labels
   MILESTONES.forEach((m, i) => {
     const cx = trackX1 + gap * i;
-    const done = i <= ACTIVE_MILESTONE;
+    const done = i < ACTIVE_MILESTONE;
     const active = i === ACTIVE_MILESTONE;
 
     if (done) {
@@ -232,15 +253,22 @@ async function generateTrackingPDF(): Promise<void> {
       doc.line(cx - 1.3, trackY, cx - 0.3, trackY + 1.3);
       doc.line(cx - 0.3, trackY + 1.3, cx + 1.5, trackY - 1);
       doc.setLineWidth(0.3);
+    } else if (active) {
+      doc.setFillColor(255, 255, 255);
+      doc.circle(cx, trackY, 2.5, 'F');
+      doc.setDrawColor(201, 162, 39);
+      doc.setLineWidth(0.7);
+      doc.circle(cx, trackY, 2.5, 'S');
+      doc.setLineWidth(0.3);
     } else {
       doc.setFillColor(240, 237, 232);
       doc.circle(cx, trackY, 2.5, 'F');
     }
 
     // Label
-    doc.setFont('helvetica', done ? 'bold' : 'normal');
+    doc.setFont('helvetica', done || active ? 'bold' : 'normal');
     doc.setFontSize(7);
-    doc.setTextColor(done ? 17 : 150, done ? 17 : 150, done ? 17 : 150);
+    doc.setTextColor(done ? 17 : active ? 146 : 150, done ? 17 : active ? 64 : 150, done ? 17 : active ? 14 : 150);
     doc.text(m.label, cx, trackY + 7, { align: 'center' });
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
@@ -359,11 +387,11 @@ async function generateTrackingPDF(): Promise<void> {
   doc.setTextColor(100, 100, 100);
   doc.text('Status', 26, y + 23);
   doc.setFillColor(254, 243, 199);
-  doc.roundedRect(26, y + 24.5, 36, 5, 1, 1, 'F');
+  doc.roundedRect(26, y + 24.5, 67, 5, 1, 1, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7);
   doc.setTextColor(146, 64, 14);
-  doc.text('Awaiting Warehouse', 44, y + 27.5, { align: 'center' });
+  doc.text('Arrived in Lagos — awaiting pickup', 59.5, y + 27.5, { align: 'center' });
 
   // Right column
   doc.setFont('helvetica', 'normal');
@@ -373,7 +401,7 @@ async function generateTrackingPDF(): Promise<void> {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(17, 17, 17);
-  const lastUpdateLines = doc.splitTextToSize('Order placed with supplier. Item not yet received at warehouse.', (pw / 2) - 14) as string[];
+  const lastUpdateLines = doc.splitTextToSize(TRACKER_STATUS, (pw / 2) - 14) as string[];
   lastUpdateLines.forEach((l, li) => doc.text(l, col2, y + 7.5 + li * 4));
 
   doc.setFont('helvetica', 'normal');
@@ -383,20 +411,24 @@ async function generateTrackingPDF(): Promise<void> {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(17, 17, 17);
-  doc.text('Dec 10 – 15, 2024', col2, y + 22.5);
+  doc.text(`Future Wig: ${FOURTH_ITEM_ETA}`, col2, y + 22.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 100, 100);
   doc.text('Last Location', col2, y + 27.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(17, 17, 17);
+  doc.text(CHINENYE_SHIPMENT.destination, col2, y + 31.5);
 
   y += 36;
 
-  // ── Order Items ────────────────────────────────────────────────────────────
+  // ── Invoice Breakdown ──────────────────────────────────────────────────────
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(17, 17, 17);
-  doc.text('Order Items', 20, y);
+  doc.text('Invoice Breakdown', 20, y);
   y += 6;
 
   // Table header
@@ -420,12 +452,7 @@ async function generateTrackingPDF(): Promise<void> {
     doc.setTextColor(17, 17, 17);
     doc.text(descLines[0], 25, y + 1.5);
 
-    const catMap: Record<string, string> = {
-      goods: 'Goods Purchase',
-      freight: 'Air Freight',
-      customs: 'Customs & Clearing',
-      service: 'Agency Fee',
-    };
+    const catMap = RECEIPT_CATEGORY_BY_LINE_TYPE;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
     doc.setTextColor(100, 100, 100);
@@ -509,11 +536,11 @@ async function generateTrackingPDF(): Promise<void> {
   doc.setTextColor(80, 80, 80);
   doc.text('Via OPay Digital Services', payX + 6, y + 17);
   doc.text(`Ref: ${CHINENYE_RECEIPT.referenceNumber}`, payX + 6, y + 21.5);
-  doc.text(`Total: ${ngn(CHINENYE_RECEIPT.amountPaid)}`, payX + 6, y + 26);
+  doc.text(`Paid: ${ngn(CHINENYE_RECEIPT.amountPaid)}`, payX + 6, y + 26);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.setTextColor(16, 120, 50);
-  doc.text('FULLY PAID \u2714', payX + 6, y + 31);
+  doc.setTextColor(146, 64, 14);
+  doc.text(`Balance due: ${ngn(CHINENYE_RECEIPT.balanceRemaining)}`, payX + 6, y + 31);
 
   y += 42;
 
@@ -578,7 +605,19 @@ export function ChinenyeTrackingPage() {
     finally { setDownloading(false); }
   }, []);
 
-  // Progress percent for delivery bar (1 of 3 segments done)
+  const handleInvoiceDownload = useCallback(async () => {
+    setDownloading(true);
+    try { await downloadInvoicePDF(CHINENYE_INVOICE); }
+    finally { setDownloading(false); }
+  }, []);
+
+  const handleReceiptDownload = useCallback(async () => {
+    setDownloading(true);
+    try {     await downloadReceiptPDF(CHINENYE_RECEIPT, CHINENYE_RECEIPT_PDF_OPTIONS); }
+    finally { setDownloading(false); }
+  }, []);
+
+  // Progress through the current pickup-waiting milestone.
   const progressPct = Math.round((ACTIVE_MILESTONE / (MILESTONES.length - 1)) * 100);
 
   return (
@@ -633,22 +672,28 @@ export function ChinenyeTrackingPage() {
                 </h2>
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] px-2.5 py-0.5 text-[11px] font-bold">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B] animate-pulse" />
-                  Awaiting Warehouse
+                  Partially Arrived
                 </span>
               </div>
-              <p className="text-xs text-[#8C827A] mt-1">Placed on November 20, 2024</p>
+              <p className="text-xs text-[#8C827A] mt-1">Updated {TRACKER_UPDATED}</p>
             </div>
-            <div className="flex gap-2 flex-shrink-0">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
-                onClick={handleDownload}
+                onClick={handleInvoiceDownload}
                 disabled={downloading}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED9CF] bg-white px-3 py-1.5 text-xs text-[#4A4A4A] hover:bg-[#FAFAF8] transition disabled:opacity-60"
               >
                 <FileText className="h-3.5 w-3.5" /> Invoice
               </button>
               <button
-                onClick={handleDownload}
+                onClick={handleReceiptDownload}
                 disabled={downloading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED9CF] bg-white px-3 py-1.5 text-xs text-[#4A4A4A] hover:bg-[#FAFAF8] transition disabled:opacity-60"
+              >
+                <Download className="h-3.5 w-3.5" /> Receipt
+              </button>
+              <button
+                onClick={() => window.print()}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED9CF] bg-white px-3 py-1.5 text-xs text-[#4A4A4A] hover:bg-[#FAFAF8] transition disabled:opacity-60"
               >
                 <Printer className="h-3.5 w-3.5" /> Print
@@ -658,9 +703,9 @@ export function ChinenyeTrackingPage() {
 
           {/* Delivery Progress */}
           <div>
-            <div className="flex justify-between mb-1">
+            <div className="flex flex-col gap-1 mb-1 sm:flex-row sm:justify-between">
               <p className="text-xs font-bold text-[#111111]">Delivery Progress</p>
-              <p className="text-[11px] text-[#8C827A]">Estimated delivery: Dec 10–15, 2024</p>
+              <p className="text-[11px] text-[#8C827A]">First three items awaiting pickup · Future Wig ETA: {FOURTH_ITEM_ETA}</p>
             </div>
             <div className="w-full bg-[#E5E2DA] rounded-full h-2 mb-5 overflow-hidden">
               <div
@@ -671,17 +716,20 @@ export function ChinenyeTrackingPage() {
 
             <div className="grid grid-cols-4 gap-1 text-center">
               {MILESTONES.map((m, i) => {
-                const done = i <= ACTIVE_MILESTONE;
+                const done = i < ACTIVE_MILESTONE;
+                const active = i === ACTIVE_MILESTONE;
                 return (
                   <div key={m.label} className="flex flex-col items-center gap-1">
                     <div className={`h-8 w-8 rounded-full flex items-center justify-center border-2 text-xs font-bold transition ${
                       done
                         ? 'bg-[#C9A227] border-[#C9A227] text-white'
-                        : 'bg-white border-[#DED9CF] text-[#9C9690]'
+                        : active
+                          ? 'bg-white border-[#C9A227] text-[#92400E]'
+                          : 'bg-white border-[#DED9CF] text-[#9C9690]'
                     }`}>
-                      {done ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+                      {done ? <CheckCircle2 className="h-4 w-4" /> : active ? <Clock className="h-4 w-4" /> : i + 1}
                     </div>
-                    <p className={`text-[10px] font-semibold leading-tight ${done ? 'text-[#111111]' : 'text-[#9C9690]'}`}>{m.label}</p>
+                    <p className={`text-[10px] font-semibold leading-tight ${done || active ? 'text-[#111111]' : 'text-[#9C9690]'}`}>{m.label}</p>
                     <p className="text-[9px] text-[#9C9690]">{m.date}</p>
                   </div>
                 );
@@ -731,6 +779,22 @@ export function ChinenyeTrackingPage() {
           </div>
         </div>
 
+        <div className="rounded-2xl border border-[#E5E2DA] bg-white p-5">
+          <h2 className="text-sm font-bold text-[#111111] mb-4">Shipment Status</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] p-4">
+              <p className="text-xs font-bold text-[#166534]">First 3 items</p>
+              <p className="text-sm font-semibold text-[#111111] mt-1">Arrived in Lagos</p>
+              <p className="text-xs text-[#4A4A4A] mt-1">Waiting for pickup · Updated {TRACKER_UPDATED}</p>
+            </div>
+            <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-4">
+              <p className="text-xs font-bold text-[#92400E]">Fourth item — Future Wig</p>
+              <p className="text-sm font-semibold text-[#111111] mt-1">Estimated arrival: {FOURTH_ITEM_ETA}</p>
+              <p className="text-xs text-[#4A4A4A] mt-1">This item is still in transit.</p>
+            </div>
+          </div>
+        </div>
+
         {/* ── Tracking Information ── */}
         <div className="rounded-2xl border border-[#E5E2DA] bg-white p-5">
           <h2 className="text-sm font-bold text-[#111111] mb-4">Tracking Information</h2>
@@ -746,38 +810,45 @@ export function ChinenyeTrackingPage() {
               <div>
                 <p className="text-[10px] font-bold text-[#8C827A] uppercase tracking-wider mb-1">Status</p>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] rounded-full px-2.5 py-1">
-                  <AlertCircle className="h-3 w-3" /> Awaiting Warehouse Receipt
+                  <AlertCircle className="h-3 w-3" /> Arrived in Lagos — awaiting pickup
                 </span>
               </div>
               <div>
                 <p className="text-[10px] font-bold text-[#8C827A] uppercase tracking-wider mb-1">Estimated Delivery</p>
-                <p className="text-sm font-semibold text-[#111111]">December 10 – 15, 2024</p>
+                <p className="text-sm font-semibold text-[#111111]">Future Wig: {FOURTH_ITEM_ETA}</p>
               </div>
             </div>
             <div className="space-y-4">
               <div>
                 <p className="text-[10px] font-bold text-[#8C827A] uppercase tracking-wider mb-1">Last Update</p>
-                <p className="text-sm text-[#4A4A4A]">Order placed with supplier. Item not yet received at Guangzhou warehouse.</p>
-                <p className="text-xs text-[#8C827A] mt-0.5">Nov 20, 2024</p>
+                <p className="text-sm text-[#4A4A4A]">{TRACKER_STATUS}</p>
+                <p className="text-xs text-[#8C827A] mt-0.5">{TRACKER_UPDATED}</p>
               </div>
               <div>
                 <p className="text-[10px] font-bold text-[#8C827A] uppercase tracking-wider mb-1">Last Location</p>
                 <p className="text-sm font-semibold text-[#111111] flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-[#C9A227]" /> Guangzhou, China
+                  <MapPin className="h-3.5 w-3.5 text-[#C9A227]" /> Lagos, Nigeria
                 </p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* ── Order Items ── */}
+        {/* ── Invoice Breakdown ── */}
         <div className="rounded-2xl border border-[#E5E2DA] bg-white p-5">
-          <h2 className="text-sm font-bold text-[#111111] mb-4">Order Items</h2>
+          <h2 className="text-sm font-bold text-[#111111] mb-4">Invoice Breakdown</h2>
           <div className="space-y-0">
             {CHINENYE_INVOICE.lines.map((line, i) => {
-              const icons = { goods: ShoppingBag, freight: Plane, customs: Package, service: CreditCard };
-              const Icon = icons[line.type] || Package;
-              const labels = { goods: 'Goods Purchase', freight: 'Air Freight', customs: 'Customs & Clearing', service: 'Agency Service Fee' };
+              const icons: Record<LineType, typeof ShoppingBag> = {
+                goods: ShoppingBag,
+                freight: Plane,
+                customs: Package,
+                packing: Package,
+                service: CreditCard,
+                exchange: CreditCard,
+                adjustment: CreditCard,
+              };
+              const Icon = icons[line.type];
               return (
                 <div key={line.id} className={`flex items-start justify-between gap-3 py-3 ${i < CHINENYE_INVOICE.lines.length - 1 ? 'border-b border-[#F0EDE7]' : ''}`}>
                   <div className="flex items-start gap-3">
@@ -787,7 +858,7 @@ export function ChinenyeTrackingPage() {
                     <div>
                       <p className="text-sm font-semibold text-[#111111]">{line.description}</p>
                       <p className="text-[11px] text-[#8C827A] mt-0.5">
-                        {labels[line.type]}{line.weight ? ` • ${line.weight} kg` : ''}{line.quantity > 1 ? ` • Qty: ${line.quantity}` : ''}
+                        {RECEIPT_CATEGORY_BY_LINE_TYPE[line.type]}{line.weight ? ` • ${line.weight} kg` : ''}{line.quantity > 1 ? ` • Qty: ${line.quantity}` : ''}
                       </p>
                     </div>
                   </div>
@@ -800,7 +871,7 @@ export function ChinenyeTrackingPage() {
             })}
           </div>
           <div className="mt-3 pt-3 border-t border-[#E5E2DA] flex justify-between items-center">
-            <p className="text-xs text-[#66615B]">{CHINENYE_INVOICE.lines.length} items</p>
+            <p className="text-xs text-[#66615B]">{CHINENYE_INVOICE.lines.length} charges</p>
             <p className="text-sm font-extrabold text-[#111111]">
               Total: <span className="text-[#C9A227]">{ngn(CHINENYE_INVOICE.total)}</span>
             </p>
@@ -828,9 +899,9 @@ export function ChinenyeTrackingPage() {
             <p className="text-sm font-semibold text-[#111111]">Bank Transfer</p>
             <p className="text-sm text-[#4A4A4A] mt-0.5">Via OPay Digital Services</p>
             <p className="text-xs text-[#8C827A] mt-1">Ref: {CHINENYE_RECEIPT.referenceNumber}</p>
-            <p className="text-sm text-[#4A4A4A]">Total: {ngn(CHINENYE_RECEIPT.amountPaid)}</p>
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#F0FDF4] border border-[#BBF7D0] text-[#166534] px-2.5 py-1 text-xs font-bold">
-              <CheckCircle2 className="h-3 w-3" /> Fully Paid
+            <p className="text-sm text-[#4A4A4A]">Amount received: {ngn(CHINENYE_RECEIPT.amountPaid)}</p>
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] px-2.5 py-1 text-xs font-bold">
+              <Clock className="h-3 w-3" /> Balance due: {ngn(CHINENYE_RECEIPT.balanceRemaining)}
             </div>
           </div>
         </div>

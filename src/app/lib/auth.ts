@@ -18,7 +18,7 @@ export type AuthUser = {
   authProvider?: 'email' | 'google';
 };
 
-export type LineType = 'goods' | 'freight' | 'customs' | 'packing' | 'service' | 'exchange';
+export type LineType = 'goods' | 'freight' | 'customs' | 'packing' | 'service' | 'exchange' | 'adjustment';
 
 export type InvoiceLine = {
   id: string;
