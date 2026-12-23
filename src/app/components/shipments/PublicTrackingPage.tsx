@@ -61,6 +61,93 @@ const CHINENYE_LOCAL_DATA = {
   ],
 };
 
+// Local-only demonstration record for product walkthroughs. This is deliberately
+// separate from customer records and is not written to storage or sent to any API.
+const DEMO_HONDA_LOCAL_DATA = {
+  ok: true,
+  shipment: {
+    shipment_id: 'ship-demo-honda-001',
+    tracking_id: 'BSP-DEMO-HONDA-001',
+    invoice_number: 'BSP-DEMO-INV-001',
+    client_name: 'Demo Customer',
+    client_phone: '08000000000',
+    client_whatsapp: '+2348000000000',
+    client_email: 'demo@example.com',
+    mode: 'sea' as const,
+    carrier: 'BuySmart Vehicle Logistics',
+    awb_bl: 'DEMO-HONDA-BL-001',
+    weight_kg: 1680,
+    cbm: 12.4,
+    packages: 1,
+    eta: '2027-01-18T12:00:00.000Z',
+    eta_reason: 'Estimated RoRo vehicle delivery timeline from origin to Lagos',
+    status: 'Arrived in Lagos' as ShipmentStatus,
+    created_by: 'BuySmart Demo Workspace',
+    created_at: '2026-12-10T09:00:00.000Z',
+    updated_at: '2026-12-23T09:30:00.000Z',
+  },
+  updates: [
+    {
+      update_id: 'upd-demo-honda-003',
+      shipment_id: 'ship-demo-honda-001',
+      status: 'Order approved' as ShipmentStatus,
+      location: 'BuySmart Procurement Desk, Lagos',
+      note: 'Honda vehicle sourcing request approved and supplier documentation received.',
+      internal_note: '',
+      is_client_visible: true,
+      photos: [],
+      documents: [],
+      eta_changed: false,
+      eta_new: '',
+      eta_reason: '',
+      created_by: 'BuySmart Demo Workspace',
+      created_at: '2026-12-10T09:00:00.000Z',
+    },
+    {
+      update_id: 'upd-demo-honda-002',
+      shipment_id: 'ship-demo-honda-001',
+      status: 'In transit' as ShipmentStatus,
+      location: 'RoRo vessel en route to Lagos',
+      note: 'Vehicle departed the origin port and is in transit to Nigeria.',
+      internal_note: '',
+      is_client_visible: true,
+      photos: [],
+      documents: [],
+      eta_changed: false,
+      eta_new: '',
+      eta_reason: '',
+      created_by: 'BuySmart Demo Workspace',
+      created_at: '2026-12-18T14:00:00.000Z',
+    },
+    {
+      update_id: 'upd-demo-honda-001',
+      shipment_id: 'ship-demo-honda-001',
+      status: 'Arrived in Lagos' as ShipmentStatus,
+      location: 'Lagos vehicle terminal, Nigeria',
+      note: 'Honda vehicle has arrived in Lagos. Clearing and inspection checks are under way.',
+      internal_note: '',
+      is_client_visible: true,
+      photos: [],
+      documents: [],
+      eta_changed: false,
+      eta_new: '',
+      eta_reason: '',
+      created_by: 'BuySmart Demo Workspace',
+      created_at: '2026-12-23T09:30:00.000Z',
+    },
+  ],
+  items: [
+    {
+      item_id: 'item-demo-honda-001',
+      shipment_id: 'ship-demo-honda-001',
+      name: 'Honda CR-V 2022 — vehicle sourcing demo',
+      quantity_total: 1,
+      quantity_shipped: 1,
+      status: 'Arrived in Lagos',
+    },
+  ],
+};
+
 const PROGRESS: ShipmentStatus[] = [
   'Order approved', 'Supplier paid', 'At China warehouse', 'Inspected', 'Packed',
   'Left origin', 'In transit', 'Arrived in Lagos', 'Customs clearing',
@@ -86,6 +173,11 @@ export function PublicTrackingPage() {
     // Serve Chinenye's data locally — no backend call needed.
     if (trackingId.toUpperCase() === CHINENYE_TRACKING_NUMBER.toUpperCase()) {
       setData(CHINENYE_LOCAL_DATA);
+      setLoading(false);
+      return;
+    }
+    if (trackingId.toUpperCase() === 'BSP-DEMO-HONDA-001') {
+      setData(DEMO_HONDA_LOCAL_DATA);
       setLoading(false);
       return;
     }
