@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Clock, MapPin, FileText, Send } from 'lucide-react';
+import { Clock, MapPin, FileText, Send, Download } from 'lucide-react';
 import { trackingFetch } from '../../lib/sheets';
 import type { ShipmentStatus } from './types';
 import { CHINENYE_TRACKING_NUMBER } from '../../lib/chinenye-seed';
@@ -120,6 +120,31 @@ const DEMO_HONDA_LOCAL_DATA = {
       created_at: '2026-12-18T14:00:00.000Z',
     },
     {
+      update_id: 'upd-demo-honda-004', shipment_id: 'ship-demo-honda-001', status: 'Supplier paid' as ShipmentStatus,
+      location: 'Verified Honda supplier, Japan', note: 'Supplier payment confirmed and vehicle release documents received.', internal_note: '', is_client_visible: true,
+      photos: [], documents: [], eta_changed: false, eta_new: '', eta_reason: '', created_by: 'BuySmart Demo Workspace', created_at: '2026-12-14T11:00:00.000Z',
+    },
+    {
+      update_id: 'upd-demo-honda-005', shipment_id: 'ship-demo-honda-001', status: 'At China warehouse' as ShipmentStatus,
+      location: 'Export vehicle warehouse', note: 'Vehicle received at the export warehouse for verification and documentation.', internal_note: '', is_client_visible: true,
+      photos: [], documents: [], eta_changed: false, eta_new: '', eta_reason: '', created_by: 'BuySmart Demo Workspace', created_at: '2026-12-15T09:30:00.000Z',
+    },
+    {
+      update_id: 'upd-demo-honda-006', shipment_id: 'ship-demo-honda-001', status: 'Inspected' as ShipmentStatus,
+      location: 'Export vehicle warehouse', note: 'Vehicle identity, condition, documents, and requested checks completed.', internal_note: '', is_client_visible: true,
+      photos: [], documents: [], eta_changed: false, eta_new: '', eta_reason: '', created_by: 'BuySmart Demo Workspace', created_at: '2026-12-16T13:00:00.000Z',
+    },
+    {
+      update_id: 'upd-demo-honda-007', shipment_id: 'ship-demo-honda-001', status: 'Packed' as ShipmentStatus,
+      location: 'Origin port staging area', note: 'Vehicle prepared for RoRo export and shipping documents matched to the order.', internal_note: '', is_client_visible: true,
+      photos: [], documents: [], eta_changed: false, eta_new: '', eta_reason: '', created_by: 'BuySmart Demo Workspace', created_at: '2026-12-17T10:00:00.000Z',
+    },
+    {
+      update_id: 'upd-demo-honda-008', shipment_id: 'ship-demo-honda-001', status: 'Left origin' as ShipmentStatus,
+      location: 'Origin port', note: 'Vehicle departed the origin port on the scheduled RoRo sailing.', internal_note: '', is_client_visible: true,
+      photos: [], documents: [], eta_changed: false, eta_new: '', eta_reason: '', created_by: 'BuySmart Demo Workspace', created_at: '2026-12-18T08:00:00.000Z',
+    },
+    {
       update_id: 'upd-demo-honda-001',
       shipment_id: 'ship-demo-honda-001',
       status: 'Arrived in Lagos' as ShipmentStatus,
@@ -204,13 +229,57 @@ export function PublicTrackingPage() {
   }, [trackingId, poll]);
 
   const shipment = data?.shipment;
-  const updates = data?.updates || [];
+  const updates = (data?.updates || []).slice().sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
   const items = data?.items || [];
   const currentIndex = Math.max(0, PROGRESS.indexOf(shipment?.status || 'Order approved'));
   const progress = PROGRESS.length ? Math.round((currentIndex / (PROGRESS.length - 1)) * 100) : 0;
   const latest = updates[updates.length - 1];
   const exception = shipment && EXCEPTION_SET.has(shipment.status);
   const trackingUrl = `${window.location.origin}${window.location.pathname}?id=${encodeURIComponent(trackingId)}`;
+
+  const downloadDemoPdf = async () => {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const margin = 18;
+    let y = 22;
+    doc.setFillColor(201, 162, 39);
+    doc.rect(0, 0, 210, 6, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(17, 17, 17);
+    doc.text('BuySmart Procurement Limited', margin, y);
+    y += 9;
+    doc.setFontSize(12);
+    doc.text('DEMO ORDER TRACKING REPORT', margin, y);
+    y += 12;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text('Tracking number: BSP-DEMO-HONDA-001', margin, y);
+    y += 6;
+    doc.text('Order: Honda CR-V 2022 — vehicle sourcing demo', margin, y);
+    y += 6;
+    doc.text('Current status: Arrived in Lagos', margin, y);
+    y += 6;
+    doc.text('ETA: 18 Jan 2027 | This is a local demo record, not a customer payment record.', margin, y);
+    y += 12;
+    doc.setFont('helvetica', 'bold');
+    doc.text('Eight tracking updates', margin, y);
+    y += 8;
+    (DEMO_HONDA_LOCAL_DATA.updates as Array<{ status: string; created_at: string; location: string; note: string }>).slice().sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()).forEach((update, index) => {
+      const wrapped = doc.splitTextToSize(`${index + 1}. ${update.status} — ${update.note}`, 170);
+      if (y > 270) { doc.addPage(); y = 22; }
+      doc.setFont('helvetica', 'bold');
+      doc.text(`${new Date(update.created_at).toLocaleDateString('en-GB')} | ${update.location}`, margin, y);
+      y += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.text(wrapped, margin, y);
+      y += wrapped.length * 5 + 4;
+    });
+    doc.setFontSize(8);
+    doc.setTextColor(110, 100, 90);
+    doc.text('Generated locally for BuySmart product walkthroughs.', margin, 286);
+    doc.save('BuySmart-Demo-Honda-Tracking-8-Updates.pdf');
+  };
 
   if (error) {
     return (
@@ -341,6 +410,16 @@ export function PublicTrackingPage() {
             </div>
 
             <div className="mt-8 flex items-center justify-end gap-3">
+              {trackingId.toUpperCase() === 'BSP-DEMO-HONDA-001' && (
+                <button
+                  type="button"
+                  onClick={downloadDemoPdf}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-[#DED9CF] bg-white px-5 py-3 text-sm text-[#4A4A4A] transition hover:bg-[#FAFAF8]"
+                >
+                  <Download className="h-4 w-4 text-[#C9A227]" />
+                  Download 8-update PDF
+                </button>
+              )}
               <button
                 type="button"
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-[#DED9CF] bg-white px-5 py-3 text-sm text-[#4A4A4A] transition hover:bg-[#FAFAF8]"
