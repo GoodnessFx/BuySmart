@@ -36,7 +36,7 @@ y += 6;
 doc.text('ETA: 18 Jan 2027 | Local demo record only; not a customer payment record.', margin, y);
 y += 12;
 doc.setFont('helvetica', 'bold');
-doc.text('Eight tracking updates', margin, y);
+doc.text('Order progress', margin, y);
 y += 8;
 
 for (const [date, status, location, note] of updates) {

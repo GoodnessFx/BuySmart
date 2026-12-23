@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Clock, MapPin, FileText, Send, Download } from 'lucide-react';
+import { Clock, MapPin, FileText, Send, Download, CheckCircle2, ClipboardCheck, Package, Ship, Truck, Warehouse } from 'lucide-react';
 import { trackingFetch } from '../../lib/sheets';
 import type { ShipmentStatus } from './types';
 import { CHINENYE_TRACKING_NUMBER } from '../../lib/chinenye-seed';
@@ -187,6 +187,17 @@ function statusColor(status: ShipmentStatus) {
   return 'bg-[#FAFAF8] text-[#4A4A4A] border-[#E5E2DA]';
 }
 
+function statusIcon(status: ShipmentStatus) {
+  if (status === 'Order approved' || status === 'Delivered') return CheckCircle2;
+  if (status === 'Supplier paid') return ClipboardCheck;
+  if (status === 'At China warehouse') return Warehouse;
+  if (status === 'Inspected') return ClipboardCheck;
+  if (status === 'Packed') return Package;
+  if (status === 'Left origin') return Ship;
+  if (status === 'In transit') return Truck;
+  return Clock;
+}
+
 export function PublicTrackingPage() {
   const [trackingId, setTrackingId] = useState('');
   const [data, setData] = useState<any>(null);
@@ -263,7 +274,7 @@ export function PublicTrackingPage() {
     doc.text('ETA: 18 Jan 2027 | This is a local demo record, not a customer payment record.', margin, y);
     y += 12;
     doc.setFont('helvetica', 'bold');
-    doc.text('Eight tracking updates', margin, y);
+    doc.text('Order progress', margin, y);
     y += 8;
     (DEMO_HONDA_LOCAL_DATA.updates as Array<{ status: string; created_at: string; location: string; note: string }>).slice().sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()).forEach((update, index) => {
       const wrapped = doc.splitTextToSize(`${index + 1}. ${update.status} — ${update.note}`, 170);
@@ -292,7 +303,7 @@ export function PublicTrackingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAF8] px-4 py-6">
+    <div className="min-h-screen bg-[#F5F4F2] px-3 py-8 sm:px-6 sm:py-12">
       {!trackingId && (
         <div className="max-w-xl mx-auto rounded-[28px] border border-[#E5E2DA] bg-white p-8 text-center">
           <h2 className="text-[clamp(1.5rem,5vw,2rem)] font-extrabold text-[#111111] tracking-[-0.02em] mb-4" style={{ fontFamily: "'Sora', sans-serif" }}>
@@ -302,65 +313,64 @@ export function PublicTrackingPage() {
         </div>
       )}
       {trackingId && shipment && (
-        <div className="max-w-xl mx-auto space-y-6">
-          <div className="rounded-[28px] border border-[#E5E2DA] bg-white p-6 sm:p-8">
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h2 className="text-lg font-extrabold text-[#111111] tracking-[-0.02em]" style={{ fontFamily: "'Sora', sans-serif" }}>
-                {trackingId}
+        <div className="mx-auto max-w-[720px] overflow-hidden rounded-[24px] border border-[#E6E3DD] bg-white shadow-[0_18px_50px_rgba(17,17,17,0.06)]">
+          <div className="border-b border-[#EEECE8] px-5 py-5 sm:px-8 sm:py-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-[clamp(1.35rem,4vw,1.8rem)] font-extrabold tracking-[-0.04em] text-[#171717]" style={{ fontFamily: "'Sora', sans-serif" }}>
+                  Order #{trackingId}
               </h2>
+                <p className="mt-1 text-sm text-[#77716B]">BuySmart vehicle procurement</p>
+              </div>
               <a
                 href={trackingUrl}
-                className="inline-flex items-center gap-2 rounded-full border border-[#DED9CF] bg-white px-3.5 py-2 text-xs text-[#4A4A4A] transition hover:bg-[#FAFAF8]"
+                className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#E3E0DA] bg-white px-3.5 py-2 text-xs font-semibold text-[#4A4A4A] transition hover:bg-[#FAFAF8]"
               >
-                <span className="h-3 w-3 rounded-full bg-[#C9A227]/10 text-[#C9A227] flex items-center justify-center text-[10px]">Link</span> Copy
+                <span className="h-3 w-3 rounded-full bg-[#C9A227]/10 text-[#C9A227] flex items-center justify-center text-[10px]">↗</span> Copy
               </a>
             </div>
             {exception && (
-              <div className="rounded-xl border border-[#F6E7BC] bg-[#FCFBF4] p-4 mb-4">
+              <div className="mt-4 rounded-xl border border-[#F6E7BC] bg-[#FCFBF4] p-4">
                 <span className="flex items-center gap-2 text-xs text-[#92400E]">
                   ?? {shipment.status}{latest?.note ? '  ' + latest.note : ''}
                 </span>
               </div>
             )}
-            <div className="flex items-center justify-between gap-4 mb-6">
+            <div className="mt-6 flex items-end justify-between gap-4">
               <div>
-                <p className="text-xs text-[#66615B]">Current status</p>
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${statusColor(shipment.status)}`}>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8A847D]">Current status</p>
+                <span className={`mt-2 inline-flex text-xs font-bold px-3 py-1.5 rounded-full border ${statusColor(shipment.status)}`}>
                   {shipment.status}
                 </span>
               </div>
               {shipment.eta && (
                 <div className="text-right">
-                  <p className="text-xs text-[#66615B]">ETA</p>
-                  <p className="text-sm font-semibold text-[#111111]">{new Date(shipment.eta).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8A847D]">ETA</p>
+                  <p className="mt-2 text-sm font-semibold text-[#171717]">{new Date(shipment.eta).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
                 </div>
               )}
             </div>
-            <div className="w-full bg-[#E5E2DA] rounded-full h-2.5 mb-6 overflow-hidden">
-              <div className="h-full bg-[#C9A227]" style={{ width: progress + '%' }} />
+            <div className="mt-6 h-1.5 w-full overflow-hidden rounded-full bg-[#ECEAE6]">
+              <div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-500" style={{ width: progress + '%' }} />
             </div>
-            <p className="text-xs text-[#66615B] uppercase tracking-wider mb-3">Journey progress</p>
+            <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A847D]">Order progress</p>
+          </div>
 
-            <div className="space-y-5">
+          <div className="px-5 pb-5 sm:px-8 sm:pb-8">
+            <div className="divide-y divide-[#F0EEEB]">
               {updates.map((update) => (
-                <div key={update.update_id} className="relative flex gap-3">
-                  <div className="relative w-1">
-                    <div className="absolute left-1/2 top-0 -translate-x-1/2 h-full w-0.5 bg-[#E5E2DA]" />
-                    <div className="absolute left-1/2 top-0 -translate-x-1/2 h-3 w-3 rounded-full border-[#C9A227] border-2 bg-white" />
+                <div key={update.update_id} className="relative grid grid-cols-[36px_minmax(0,1fr)_auto] gap-3 py-4 first:pt-5 last:pb-2 sm:grid-cols-[40px_minmax(0,1fr)_150px] sm:gap-4">
+                  <div className="relative flex justify-center">
+                    <div className="absolute left-1/2 top-9 bottom-[-16px] w-px -translate-x-1/2 bg-[#E7E4DF] last:hidden" />
+                    {(() => { const Icon = statusIcon(update.status); return <div className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border ${statusColor(update.status)} bg-white`}> <Icon className="h-4 w-4" strokeWidth={1.8} /> </div>; })()}
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:items-start gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${statusColor(update.status)}`}>
-                        {update.status}
-                      </span>
-                      <span className="text-xs text-[#4A4A4A]">{new Date(update.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-                    </div>
-                    {update.location && (
-                      <span className="flex items-center gap-1 text-xs text-[#4A4A4A]">
-                        <MapPin className="h-3 w-3" /> {update.location}
-                      </span>
-                    )}
-                    {update.note && <p className="text-sm text-[#111111]">{update.note}</p>}
+                  <div className="min-w-0 pt-0.5">
+                    <p className="text-[15px] font-semibold leading-5 text-[#171717]">{update.status}</p>
+                    {update.note && <p className="mt-1 text-[13px] leading-5 text-[#77716B]">{update.note}</p>}
+                    {update.location && <p className="mt-1 flex items-center gap-1 text-[11px] leading-4 text-[#9A938B]"><MapPin className="h-3 w-3 shrink-0" />{update.location}</p>}
+                  </div>
+                  <time className="pt-1 text-right text-[11px] leading-4 text-[#9A938B] sm:text-xs">{new Date(update.created_at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
+                  <div className="col-start-2 col-end-4">
                     {(update.photos?.length || 0) > 0 && (
                       <div className="flex gap-2">
                         {update.photos.map((photo: any, i: number) => (
@@ -374,21 +384,21 @@ export function PublicTrackingPage() {
               {updates.length === 0 && <p className="text-xs text-[#4A4A4A]">No updates yet.</p>}
             </div>
 
-            <div className="mt-8 border-t border-[#E5E2DA] pt-6">
-              <p className="text-xs text-[#66615B] uppercase tracking-wider mb-3">Items in this shipment</p>
-              <div className="space-y-2">
+            <div className="mt-5 border-t border-[#EEECE8] pt-5">
+              <p className="-mx-5 mb-4 bg-[#F7F7F6] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A847D] sm:-mx-8 sm:px-8">Items in this shipment</p>
+              <div className="space-y-3">
                 {items.map((item: any) => (
-                  <div key={item.item_id} className="flex justify-between text-sm">
+                  <div key={item.item_id} className="flex items-start justify-between gap-4 text-sm">
                     <span className="text-[#4A4A4A]">{item.name}</span>
-                    <span className="text-[#111111]">{item.quantity_shipped} / {item.quantity_total}</span>
+                    <span className="shrink-0 font-semibold text-[#171717]">{item.quantity_shipped} / {item.quantity_total}</span>
                   </div>
                 ))}
                 {items.length === 0 && <p className="text-xs text-[#4A4A4A]">No items listed.</p>}
               </div>
             </div>
 
-            <div className="mt-8 border-t border-[#E5E2DA] pt-6">
-              <p className="text-xs text-[#66615B] uppercase tracking-wider mb-3">Documents</p>
+            <div className="mt-5 border-t border-[#EEECE8] pt-5">
+              <p className="-mx-5 mb-4 bg-[#F7F7F6] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A847D] sm:-mx-8 sm:px-8">Documents</p>
               <div className="space-y-2">
                 {updates.flatMap((update: any) =>
                   (update.documents || []).map((doc: any, i: number) => (
