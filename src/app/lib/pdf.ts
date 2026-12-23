@@ -442,10 +442,13 @@ export type ReceiptPDFOptions = {
   subtotal?: number;
   total?: number;
   procurementFee?: number;
+  previousPaymentCredit?: number;
+  balanceBreakdown?: Array<{ label: string; amount: number }>;
   showSettlementAccount?: boolean;
   bankName?: string;
   accountNumber?: string;
   accountName?: string;
+  accountNameAdditional?: string;
 };
 
 /** Build an official receipt without triggering a browser download. */
@@ -456,8 +459,10 @@ export async function createReceiptPDF(
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const status = (options.status || rec.status || 'Confirmed').toUpperCase();
-  const isConfirmed = status === 'PAID' || status === 'CONFIRMED';
+  const requestedStatus = (options.status || rec.status || 'Confirmed').toUpperCase();
+  const isConfirmed = requestedStatus === 'PAID' || requestedStatus.includes('CONFIRMED');
+  const hasBalance = rec.balanceRemaining > 0;
+  const status = isConfirmed && hasBalance ? 'PARTIAL • CONFIRMED' : requestedStatus;
   const items = (options.items || []).filter((item) => item.description.trim());
   const procurementFee = Number(options.procurementFee) || 0;
   const subtotal =
@@ -477,7 +482,11 @@ export async function createReceiptPDF(
   doc.setFontSize(22);
   doc.setTextColor(240, 237, 230);
   doc.text(
-    isConfirmed ? 'PAID & CONFIRMED • OFFICIAL RECEIPT' : 'PAYMENT PENDING • OFFICIAL RECEIPT',
+    isConfirmed
+      ? hasBalance
+        ? 'PARTIAL PAYMENT • CONFIRMED RECEIPT'
+        : 'PAID & CONFIRMED • OFFICIAL RECEIPT'
+      : 'PAYMENT PENDING • OFFICIAL RECEIPT',
     pageWidth / 2,
     156,
     { align: 'center', angle: 32 }
@@ -668,7 +677,8 @@ export async function createReceiptPDF(
     label: string,
     value: number,
     color: [number, number, number] = [70, 70, 70],
-    size = 10.5
+    size = 10.5,
+    rowHeight = 6
   ): void => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(size);
@@ -676,7 +686,7 @@ export async function createReceiptPDF(
     doc.text(label, totalsLabelX, rightY);
     doc.setTextColor(17, 17, 17);
     doc.text(pdfMoney(value), totalsValueX, rightY, { align: 'right' });
-    rightY += 6;
+    rightY += rowHeight;
   };
 
   const drawHighlightRow = (
@@ -705,16 +715,30 @@ export async function createReceiptPDF(
   };
 
   if (items.length > 0 || options.subtotal !== undefined) {
-    drawTotalRow('Subtotal:', subtotal);
+    drawTotalRow('Subtotal:', subtotal, [70, 70, 70], 9, 5);
   }
   if (options.procurementFee !== undefined) {
-    drawTotalRow('Procurement Fee:', procurementFee);
+    drawTotalRow('Procurement Fee:', procurementFee, [70, 70, 70], 9, 5);
   }
   if (items.length > 0 || options.total !== undefined) {
-    drawHighlightRow('TOTAL:', total, [176, 126, 16]);
+    drawHighlightRow('TOTAL:', total, [176, 126, 16], 11);
   }
-  drawTotalRow('Amount Received:', rec.amountPaid, [16, 120, 50], 12);
-  drawHighlightRow('BALANCE REMAINING:', rec.balanceRemaining, [176, 126, 16], 13);
+  drawTotalRow(
+    'Total received/credited:',
+    rec.amountPaid + (options.previousPaymentCredit || 0),
+    [16, 120, 50],
+    8.5,
+    4.5
+  );
+  options.balanceBreakdown?.forEach((entry) => {
+    drawTotalRow(entry.label, entry.amount, [70, 70, 70], 8.5, 4.5);
+  });
+  drawHighlightRow(
+    options.balanceBreakdown?.length ? 'TOTAL BALANCE REMAINING:' : 'BALANCE REMAINING:',
+    rec.balanceRemaining,
+    [176, 126, 16],
+    11
+  );
 
   let leftY = summaryTop;
   doc.setFont('helvetica', 'bold');
@@ -726,6 +750,17 @@ export async function createReceiptPDF(
   doc.setFontSize(8.5);
   doc.setTextColor(40, 40, 40);
   leftY += drawWrapped(rec.amountInWords, 20, leftY, 78) + 7;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(17, 17, 17);
+  doc.text(`Amount received: ${pdfMoney(rec.amountPaid)}`, 20, leftY);
+  leftY += 4.5;
+  if (options.previousPaymentCredit) {
+    doc.text(`Previous payment/credit: ${pdfMoney(options.previousPaymentCredit)}`, 20, leftY);
+    leftY += 4.5;
+  }
+  leftY += 2;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
@@ -757,46 +792,58 @@ export async function createReceiptPDF(
     78
   );
 
-  y = Math.max(rightY, leftY) + 6;
-
   if (options.showSettlementAccount) {
-    const accountBlockHeight = 39;
-    if (y + accountBlockHeight > pageHeight - 30) {
-      addContinuationPage(`Receipt ${rec.receiptNumber} — settlement account continued`);
-    }
+    const additionalAccountName = options.accountNameAdditional?.trim();
+    const accountBlockHeight = 47;
+    const accountX = 20;
+    const accountY = leftY + 6;
+    const balanceBoxX = pageWidth - 20 - 104;
+    const accountWidth = Math.min(pageWidth / 2 - 21, balanceBoxX - accountX - 6);
     const bankName = options.bankName || PRIMARY_BANK_ACCOUNT.bankName;
     const accountNumber = options.accountNumber || PRIMARY_BANK_ACCOUNT.accountNumber;
     const accountName = options.accountName || PRIMARY_BANK_ACCOUNT.accountName;
 
     doc.setFillColor(250, 249, 246);
     doc.setDrawColor(220, 215, 200);
-    doc.roundedRect(20, y - 6, pageWidth - 40, accountBlockHeight, 2.5, 2.5, 'FD');
+    doc.roundedRect(accountX, accountY - 5, accountWidth, accountBlockHeight, 2.5, 2.5, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
+    doc.setFontSize(7.5);
     doc.setTextColor(17, 17, 17);
-    doc.text('OFFICIAL OPay SETTLEMENT ACCOUNT:', 26, y);
+    doc.text('OFFICIAL OPay SETTLEMENT ACCOUNT:', accountX + 5, accountY);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
+    doc.setFontSize(7);
     doc.setTextColor(80, 80, 80);
-    doc.text(bankName, 26, y + 7);
+    doc.text(bankName, accountX + 5, accountY + 6);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
+    doc.setFontSize(12);
     doc.setTextColor(176, 126, 16);
-    doc.text(accountNumber, 26, y + 17);
-    doc.setFontSize(9);
+    doc.text(accountNumber, accountX + 5, accountY + 15);
+    doc.setFontSize(6.5);
     doc.setTextColor(60, 60, 60);
-    doc.text(`Account name: ${accountName}`, 70, y + 17);
-
+    doc.text(`Account name: ${accountName}`, accountX + 5, accountY + 21);
+    if (additionalAccountName) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.text(`Business name: ${additionalAccountName}`, accountX + 5, accountY + 26);
+    }
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
+    doc.setFontSize(6.5);
     doc.setTextColor(17, 17, 17);
-    doc.text('Payment status:', 26, y + 26);
+    doc.text('Payment status:', accountX + 5, accountY + 32);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(16, 120, 50);
-    doc.text('Payment received and confirmed for the amount shown above.', 26, y + 31);
-    y += accountBlockHeight;
+    const paymentStatusLines = doc.splitTextToSize(
+      'Payment received and confirmed for the amount shown above.',
+      accountWidth - 10
+    ) as string[];
+    paymentStatusLines.forEach((line, index) => {
+      doc.text(line, accountX + 5, accountY + 36 + index * 3.2);
+    });
+    leftY = accountY + accountBlockHeight;
   }
+
+  y = Math.max(rightY, leftY) + 6;
 
   // Invoice-style footer, intentionally without a management-seal line.
   const footerCenter = pageWidth / 2;

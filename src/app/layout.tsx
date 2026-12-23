@@ -57,6 +57,7 @@ export const cardBorder = "border-[#E5E2DA]";
 
 export const pageLinks = [
   { label: "Home", href: "/" },
+  { label: "Request Centre", href: "/request-centre" },
   { label: "Services", href: "/services" },
   { label: "About Us", href: "/about-us" },
   { label: "Company Profile", href: "/company-profile" },
@@ -259,6 +260,11 @@ export const routeMeta: Record<string, RouteMeta> = {
   "/request-quote": {
     title: "Request a Quote | BuySmart Procurement Limited",
     description: "Submit a structured quote request through BuySmartAi. Tell us what you need, your quantity, destination, and timeline — we'll respond fast.",
+  },
+  "/request-centre": {
+    title: "Request Centre | BuySmart Procurement Limited",
+    description:
+      "Choose the right BuySmart procurement request form for electronics, vehicles, hair and beauty, equipment, bulk orders, or complaints.",
   },
 };
 

@@ -90,7 +90,9 @@ import {
   type PaystackConfig,
 } from '../../lib/auth';
 import { AdminInvoiceAssistant } from './AdminInvoiceAssistant';
+import { AdminReceiptAssistant } from './AdminReceiptAssistant';
 import { DEFAULT_INVOICE_TERMS } from '../../lib/invoice-assistant';
+import { getInvoicePaidAfterReceipt } from '../../lib/receipt-assistant';
 
 const inputStyle =
   'block w-full rounded-2xl border border-[#DED9CF] bg-white px-4 py-3 text-sm text-[#111111] outline-none transition focus:border-[#C9A227]';
@@ -107,7 +109,15 @@ const LINE_LABELS: Record<LineType, string> = {
   adjustment: 'Supplier Difference Adjustment',
 };
 
-type AdminTab = 'invoices' | 'ai-invoice' | 'receipts' | 'shipments' | 'clients' | 'rates' | 'reports';
+type AdminTab =
+  | 'invoices'
+  | 'ai-invoice'
+  | 'receipt-assistant'
+  | 'receipts'
+  | 'shipments'
+  | 'clients'
+  | 'rates'
+  | 'reports';
 
 type AdminTourStep = {
   target: AdminTab | 'notifications';
@@ -1009,17 +1019,7 @@ export function AdminDashboard() {
     };
 
     if (relatedInvoice && recordToSave.status === 'Confirmed') {
-      const previousReceipts = receipts.filter(
-        (receipt) =>
-          receipt.id !== recordToSave.id &&
-          receipt.invoiceNumber.toLowerCase() === relatedInvoice.invoiceNumber.toLowerCase() &&
-          receipt.status === 'Confirmed'
-      );
-      const confirmedPayments = previousReceipts.reduce(
-        (sum, receipt) => sum + Number(receipt.amountPaid || 0),
-        0
-      );
-      const amountPaid = Math.min(relatedInvoice.total, confirmedPayments + recordToSave.amountPaid);
+      const amountPaid = getInvoicePaidAfterReceipt(relatedInvoice, receipts, recordToSave);
       const updatedInvoice: InvoiceRecord = {
         ...relatedInvoice,
         amountPaid,
@@ -1754,7 +1754,10 @@ Thank you for choosing Buysmart Procurement Limited.`;
             { id: 'rates', label: 'Shipping Rates & Calculator', icon: Calculator },
             { id: 'reports', label: 'Financial Summary', icon: TrendingUp },
             ...(user?.role === 'admin'
-              ? [{ id: 'ai-invoice', label: 'AI Invoice Assistant', icon: Sparkles }]
+              ? [
+                  { id: 'ai-invoice', label: 'AI Invoice Assistant', icon: Sparkles },
+                  { id: 'receipt-assistant', label: 'Payment Message Assistant', icon: MessageSquare },
+                ]
               : []),
           ].map(({ id, label, icon: Icon, badge }: any) => (
             <button
@@ -1816,6 +1819,18 @@ Thank you for choosing Buysmart Procurement Limited.`;
             invoiceNumber={nextDocumentNumber(invoices.map((invoice) => invoice.invoiceNumber), invoiceNumberPrefix)}
             defaultDueDate={new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)}
             onSave={handleSaveAiInvoice}
+          />
+        )}
+        {activeTab === 'receipt-assistant' && user?.role === 'admin' && (
+          <AdminReceiptAssistant
+            invoices={invoices}
+            receipts={receipts}
+            receiptNumber={nextDocumentNumber(receipts.map((receipt) => receipt.receiptNumber), receiptNumberPrefix)}
+            onPrepare={(draft) => {
+              setReceiptForm(draft);
+              setActiveTab('receipts');
+              showNotify(`Draft receipt for Invoice #${draft.invoiceNumber} opened for review. Save it from the receipt desk when confirmed.`);
+            }}
           />
         )}
 

@@ -65,6 +65,7 @@ import {
   shippingPreparation,
   successStories,
   testimonialMedia,
+  requestCentreItems,
   volumetricExample,
   volumetricFormula,
   writtenTestimonials,
@@ -778,6 +779,68 @@ export function HomePage({ onNavigate }: { onNavigate?: (path: string) => void }
       </section>
 
     </>
+  );
+}
+
+export function RequestCentrePage() {
+  return (
+    <main className="bg-[#FAFAF8]">
+      <section className="border-b border-[#EFEAE1] bg-[#111111] py-14 text-white lg:py-20">
+        <Container className="max-w-5xl">
+          <SectionTag>BuySmart request centre</SectionTag>
+          <div className="mt-5 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+            <div>
+              <h1 className="max-w-3xl text-[clamp(2.5rem,6vw,4.8rem)] font-extrabold leading-[0.98] tracking-[-0.055em]" style={{ fontFamily: "'Sora', sans-serif" }}>
+                Start with the right form for your <span style={{ color: gold }}>request.</span>
+              </h1>
+            </div>
+            <p className="max-w-xl text-base leading-8 text-white/70 lg:justify-self-end">
+              Choose a category below. The form opens securely in Google Forms so you can share the exact details BuySmart needs to review your request.
+            </p>
+          </div>
+        </Container>
+      </section>
+
+      <section className="py-10 lg:py-16">
+        <Container className="max-w-5xl">
+          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <SectionTag>Seven public forms</SectionTag>
+              <h2 className="mt-3 text-2xl font-extrabold tracking-[-0.03em] text-[#111111]" style={{ fontFamily: "'Sora', sans-serif" }}>
+                Select a request type
+              </h2>
+            </div>
+            <p className="text-sm text-[#7C746C]">Your submission goes to BuySmart for review.</p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {requestCentreItems.map((item, index) => (
+              <a
+                key={item.title}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex min-h-[210px] flex-col rounded-[28px] border border-[#E5E2DA] bg-white p-5 shadow-[0_14px_34px_rgba(17,17,17,0.05)] transition hover:-translate-y-1 hover:border-[#C9A227] hover:shadow-[0_18px_40px_rgba(17,17,17,0.1)] focus:outline-none focus:ring-2 focus:ring-[#C9A227] focus:ring-offset-2"
+                aria-label={`Open ${item.title} request form in a new tab`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FAF3D8] text-sm font-extrabold text-[#8A6D14]">{String(index + 1).padStart(2, "0")}</span>
+                  <ExternalLink className="h-5 w-5 text-[#8A6D14] transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </div>
+                <h3 className="mt-8 text-lg font-extrabold text-[#111111]">{item.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-[#6B655E]">{item.description}</p>
+                <span className="mt-auto pt-5 text-sm font-bold text-[#8A6D14]">Open form <ArrowRight className="ml-1 inline h-4 w-4" /></span>
+              </a>
+            ))}
+          </div>
+
+          <div className="mt-8 rounded-[28px] border border-[#E7DDAF] bg-[#FFFDF2] p-5 text-sm leading-7 text-[#4A4A4A] sm:p-6">
+            <strong className="text-[#111111]">Need help choosing?</strong> Contact BuySmart on WhatsApp at {PHONE_DISPLAY} or email {" "}
+            <a className="font-semibold underline underline-offset-2" style={{ color: gold }} href="mailto:buysmartprocurementlimited@gmail.com">buysmartprocurementlimited@gmail.com</a>.
+          </div>
+        </Container>
+      </section>
+    </main>
   );
 }
 

@@ -70,16 +70,25 @@ const RECEIPT_CATEGORY_BY_LINE_TYPE: Record<LineType, string> = {
   adjustment: 'Supplier Difference Adjustment',
 };
 const CHINENYE_RECEIPT_PDF_OPTIONS: ReceiptPDFOptions = {
-  items: CHINENYE_INVOICE.lines.map((line) => ({
+  items: CHINENYE_INVOICE.lines.filter((line) => line.type !== 'service').map((line) => ({
     description: line.description,
     category: RECEIPT_CATEGORY_BY_LINE_TYPE[line.type],
     quantity: line.weight ? `${line.weight} kg` : `${line.quantity} unit`,
     amount: line.amount,
   })),
-  subtotal: CHINENYE_INVOICE.subtotal,
-  total: CHINENYE_INVOICE.total,
+  subtotal: 2310080,
+  procurementFee: 120000,
+  total: 2430080,
+  previousPaymentCredit: 222400,
+  balanceBreakdown: [
+    { label: 'Original invoice balance:', amount: 79280 },
+    { label: 'Supplier difference remaining:', amount: 28400 },
+  ],
   dueDate: CHINENYE_INVOICE.dueDate,
-  clientAddress: CHINENYE_CLIENT.address,
+  clientAddress: CHINENYE_INVOICE.clientAddress,
+  showSettlementAccount: true,
+  accountName: 'Kingsley Glory (Buysmart)',
+  accountNameAdditional: 'BUYSMART PROCUREMENT LIMITED',
 };
 
 const MILESTONES = [

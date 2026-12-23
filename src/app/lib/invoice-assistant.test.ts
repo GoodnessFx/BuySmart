@@ -6,6 +6,7 @@ import {
   saveClient,
   saveInvoice,
   type ClientProfile,
+  type ReceiptRecord,
 } from './auth.ts';
 import {
   createInvoiceDraft,
@@ -13,6 +14,7 @@ import {
   getInvoiceDraftIssues,
   parseInvoiceRequest,
 } from './invoice-assistant.ts';
+import { getInvoicePaidAfterReceipt, parsePaymentMessage } from './receipt-assistant.ts';
 
 const sampleRequest = `name Chinenye Esther Anoh
 these are the few
@@ -154,4 +156,75 @@ test('stores the assistant draft through the existing invoice and client storage
   } finally {
     delete (globalThis as { localStorage?: unknown }).localStorage;
   }
+});
+
+test('extracts explicit payment details without guessing missing amounts', () => {
+  const parsed = parsePaymentMessage(
+    'Amount received: NGN 150,000\nPayment method: Bank transfer via OPay\nReference: TXN12345678\nPayment date: 2026-12-16',
+    new Date('2026-12-17T12:00:00Z')
+  );
+
+  assert.equal(parsed.amountPaid, 150000);
+  assert.equal(parsed.paymentMethod, 'Bank Transfer');
+  assert.equal(parsed.bankName, 'OPay');
+  assert.equal(parsed.referenceNumber, 'TXN12345678');
+  assert.equal(parsed.paymentDate, '2026-12-16');
+  assert.deepEqual(parsed.warnings, []);
+
+  const invalidDate = parsePaymentMessage(
+    'Amount received: NGN 150,000\nPayment date: 2026-02-30',
+    new Date('2026-12-17T12:00:00Z')
+  );
+  assert.equal(invalidDate.paymentDate, '2026-12-17');
+  assert.ok(invalidDate.warnings.some((warning) => warning.includes('date is invalid')));
+
+  const missingAmount = parsePaymentMessage(
+    'Invoice total: NGN 150,000\nBalance: NGN 40,000',
+    new Date('2026-12-17T12:00:00Z')
+  );
+  assert.equal(missingAmount.amountPaid, null);
+  assert.ok(missingAmount.warnings.some((warning) => warning.includes('positive amount')));
+});
+
+test('keeps unreceipted invoice credits when recording or editing a confirmed payment', () => {
+  const invoice = { invoiceNumber: 'INV-1', total: 500000, amountPaid: 322400 };
+  const previousPayment: ReceiptRecord = {
+    id: 'receipt-1',
+    receiptNumber: 'REC-1',
+    invoiceNumber: 'INV-1',
+    clientName: 'Ada Lovelace',
+    clientPhone: '',
+    clientEmail: '',
+    paymentMethod: 'Bank Transfer',
+    referenceNumber: 'TXN-1',
+    amountPaid: 100000,
+    amountInWords: '',
+    balanceRemaining: 400000,
+    paymentFor: '',
+    paymentDate: '2026-12-01',
+    receivedBy: '',
+    status: 'Confirmed',
+    createdAt: '2026-12-01',
+  };
+  const newPayment: ReceiptRecord = {
+    ...previousPayment,
+    id: 'receipt-2',
+    receiptNumber: 'REC-2',
+    referenceNumber: 'TXN-2',
+    amountPaid: 25000,
+  };
+
+  assert.equal(getInvoicePaidAfterReceipt(invoice, [previousPayment], newPayment), 347400);
+  assert.equal(
+    getInvoicePaidAfterReceipt(invoice, [previousPayment, newPayment], { ...newPayment, amountPaid: 30000 }),
+    327400
+  );
+  assert.equal(
+    getInvoicePaidAfterReceipt(
+      { invoiceNumber: 'INV-2', total: 100000, amountPaid: 5000 },
+      [previousPayment],
+      { ...newPayment, id: previousPayment.id, invoiceNumber: 'INV-2', amountPaid: 20000 }
+    ),
+    25000
+  );
 });

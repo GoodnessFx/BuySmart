@@ -10,6 +10,51 @@ export const GOOGLE_MAPS_URL =
 export const WA_GREETING =
   "Hello BuySmart, I would like to request a quote for sourcing and shipping.";
 
+export type RequestCentreItem = {
+  title: string;
+  description: string;
+  href: string;
+};
+
+/** Public Google Form Share links. Private Edit links must never be added here. */
+export const requestCentreItems: RequestCentreItem[] = [
+  {
+    title: "AC and Electronics",
+    description: "Air conditioners, appliances, electronics, and accessories.",
+    href: "https://docs.google.com/forms/d/e/1FAIpQLSfakRkuv_hLWve3EGT88oUrfZ6YlpOlkeogdKbsrTHr1frzLA/viewform",
+  },
+  {
+    title: "Vehicles",
+    description: "Cars, motorcycles, parts, and vehicle-related sourcing.",
+    href: "https://docs.google.com/forms/d/e/1FAIpQLScZhSbUD3VSKhZ8Jk8imlpKVMC-8JV-wC_nOTtZoKi7gN1V2Q/viewform",
+  },
+  {
+    title: "Hair and Beauty",
+    description: "Hair, wigs, bundles, beauty products, and salon equipment.",
+    href: "https://docs.google.com/forms/d/e/1FAIpQLSe-jjntSHKJP-tsMH3EfBW6yzoigALc5bxA17tkgdIfMTYXzw/viewform",
+  },
+  {
+    title: "Engineering Equipment",
+    description: "Industrial, workshop, construction, and technical equipment.",
+    href: "https://docs.google.com/forms/d/e/1FAIpQLSciWwWhS9QtIVRlXDklkYI8HAG5hrZBl1n9eMw8IWVqeF69hw/viewform",
+  },
+  {
+    title: "Gym Equipment",
+    description: "Commercial and home fitness equipment sourcing requests.",
+    href: "https://docs.google.com/forms/d/e/1FAIpQLSf1Th-KTATHXbOO7dOCfChT4TaM0pg1E7GpeydUsKi1cxaitg/viewform",
+  },
+  {
+    title: "Corporate, Bulk and Other",
+    description: "Business procurement, bulk orders, and anything not listed above.",
+    href: "https://docs.google.com/forms/d/e/1FAIpQLSe3Lqd4hwQqDNYxq5jzM85G6_PlMxAKGSb0H9z_ExomHho-ww/viewform",
+  },
+  {
+    title: "Complaint and Feedback",
+    description: "Share feedback or register a complaint with the BuySmart team.",
+    href: "https://docs.google.com/forms/d/e/1FAIpQLSdsYp_jkbQAZZ8z2zUv8CFo_LYuxTnVmFAyjisia0b4yZ_EYg/viewform",
+  },
+];
+
 export type ServiceItem = {
   icon: string;
   title: string;

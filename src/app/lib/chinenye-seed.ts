@@ -29,9 +29,9 @@ import {
 export const CHINENYE_CLIENT_ID       = 'client-chinenye-esther-anoh';
 export const CHINENYE_CLIENT_CODE     = 'BSP-CL-2847';
 export const CHINENYE_INVOICE_ID      = 'inv-chinenye-2024-001';
-export const CHINENYE_INVOICE_NUMBER  = 'BSP-INV-2024-CEA-01';
+export const CHINENYE_INVOICE_NUMBER  = 'BSP-2026-001';
 export const CHINENYE_RECEIPT_ID      = 'rec-chinenye-2024-001';
-export const CHINENYE_RECEIPT_NUMBER  = 'BSP-REC-2024-CEA-01';
+export const CHINENYE_RECEIPT_NUMBER  = 'BSP-REC-2026-001';
 export const CHINENYE_SHIPMENT_ID     = 'ship-chinenye-wig-001';
 export const CHINENYE_TRACKING_NUMBER = 'BSP-NG-CEA47';
 export const CHINENYE_CARRIER_BARCODE = 'SF5168981159180';
@@ -54,7 +54,7 @@ export const CHINENYE_CLIENT: ClientProfile = {
   clientCode:       CHINENYE_CLIENT_CODE,
   signupMethod:     'manual',
   createdAt:        '2024-11-20',
-  notes:            'VIP client. NGN 165,300 payment confirmed; NGN 28,400 supplier difference outstanding. First three items arrived in Lagos awaiting pickup; fourth item, Future Wig, estimated arrival Dec 20, 2026.',
+  notes:            'VIP client. Receipt BSP-REC-2026-001 records NGN 2,100,000 received and NGN 222,400 previous payment/credit. NGN 79,280 original balance and NGN 28,400 supplier difference remain outstanding. First three items arrived in Lagos awaiting pickup; fourth item, Future Wig, estimated arrival Dec 20, 2026.',
 };
 
 // ─── Invoice ──────────────────────────────────────────────────────────────────
@@ -63,10 +63,10 @@ export const CHINENYE_INVOICE: InvoiceRecord = {
   invoiceNumber:    CHINENYE_INVOICE_NUMBER,
   clientId:         CHINENYE_CLIENT_ID,
   clientName:       'Chinenye Esther Anoh',
-  clientPhone:      '08012345678',
+  clientPhone:      '+234 810 638 9304',
   clientWhatsApp:   '+2348012345678',
   clientEmail:      CHINENYE_EMAIL,
-  clientAddress:    'Lagos, Nigeria',
+  clientAddress:    'Nkopikanti junction, Enugu',
   currency:         'NGN',
   exchangeRate:     1580,
   exchangeRateDate: '20 Nov 2024',
@@ -77,41 +77,50 @@ export const CHINENYE_INVOICE: InvoiceRecord = {
     {
       id:          'line-cea-001',
       type:        'goods',
-      description: 'Premium Human Hair Wig — Natural Black, 24 inch, Full Lace',
-      quantity:    1,
+      description: 'SDD Italian curls — 30 inches, 3 bundles; 6 by 6 closure, 26 inches',
+      quantity:    3,
       weight:      undefined,
       rate:        undefined,
-      amount:      145000,
+      amount:      450000,
     },
     {
       id:          'line-cea-002',
-      type:        'freight',
-      description: 'Air Freight — Guangzhou, China to Lagos, Nigeria',
-      quantity:    1,
-      weight:      0.8,
-      rate:        8500,
-      amount:      6800,
+      type:        'goods',
+      description: 'SDD raw bones straight — 40 inches, 3 bundles; 38 inches, 6 by 6 closure',
+      quantity:    3,
+      weight:      undefined,
+      rate:        undefined,
+      amount:      865000,
     },
     {
       id:          'line-cea-003',
-      type:        'customs',
-      description: 'Customs Clearance & Port Terminal Charges',
-      quantity:    1,
+      type:        'goods',
+      description: 'SDD raw deep wave — 40 inches, 4 bundles',
+      quantity:    4,
       weight:      undefined,
       rate:        undefined,
-      amount:      5500,
+      amount:      683280,
     },
     {
       id:          'line-cea-004',
-      type:        'service',
-      description: 'Procurement & Inspection Agency Fee',
-      quantity:    1,
+      type:        'goods',
+      description: 'Futura wig',
+      quantity:    10,
       weight:      undefined,
       rate:        undefined,
-      amount:      8000,
+      amount:      283400,
     },
     {
       id:          'line-cea-005',
+      type:        'service',
+      description: 'Procurement Fee',
+      quantity:    1,
+      weight:      undefined,
+      rate:        undefined,
+      amount:      120000,
+    },
+    {
+      id:          'line-cea-006',
       type:        'adjustment',
       description: 'Outstanding from supplier (miscalculated difference) — UNPAID',
       quantity:    1,
@@ -120,14 +129,14 @@ export const CHINENYE_INVOICE: InvoiceRecord = {
       amount:      28400,
     },
   ],
-  subtotal:     193700,
-  total:        193700,
-  amountPaid:   165300,
+  subtotal:     2430080,
+  total:        2430080,
+  amountPaid:   2322400,
   status:       'Partial',
   paymentLink:  '',
   createdAt:    '16 Dec 2026',
-  dueDate:      '16 Dec 2026',
-  notes:        'NGN 165,300 payment received. NGN 28,400 supplier difference remains outstanding. First three items arrived in Lagos and are awaiting pickup; fourth item, Future Wig, estimated arrival Dec 20, 2026.',
+  dueDate:      '06 Dec 2026',
+  notes:        'Receipt BSP-REC-2026-001 records NGN 2,100,000 received on 16 Dec 2026 and NGN 222,400 previous payment/credit. Original invoice balance: NGN 79,280. Outstanding from supplier (miscalculated difference): NGN 28,400 unpaid. Total balance remaining: NGN 107,680. First three items arrived in Lagos and are awaiting pickup; fourth item, Future Wig, estimated arrival Dec 20, 2026.',
 };
 
 // ─── Receipt ──────────────────────────────────────────────────────────────────
@@ -136,20 +145,20 @@ export const CHINENYE_RECEIPT: ReceiptRecord = {
   receiptNumber:    CHINENYE_RECEIPT_NUMBER,
   invoiceNumber:    CHINENYE_INVOICE_NUMBER,
   clientName:       'Chinenye Esther Anoh',
-  clientPhone:      '08012345678',
+  clientPhone:      '+234 810 638 9304',
   clientEmail:      CHINENYE_EMAIL,
   paymentMethod:    'Bank Transfer',
   bankName:         'OPay Digital Services Limited',
-  referenceNumber:  'OPY20241120CEANOH',
-  amountPaid:       165300,
-  amountInWords:    'One Hundred and Sixty-Five Thousand, Three Hundred Naira Only',
-  balanceRemaining: 28400,
-  paymentFor:       'Premium Human Hair Wig + Air Freight + Customs + Agency Fee — Invoice BSP-INV-2024-CEA-01\nOutstanding from supplier (miscalculated difference): NGN 28,400 (UNPAID)',
+  referenceNumber:  '',
+  amountPaid:       2100000,
+  amountInWords:    'Two Million One Hundred Thousand Naira Only',
+  balanceRemaining: 107680,
+  paymentFor:       'Invoice BSP-2026-001 — listed goods and procurement fee\nPrevious payment/credit: NGN 222,400\nOriginal invoice balance remaining: NGN 79,280\nOutstanding from supplier (miscalculated difference): NGN 28,400 (UNPAID)\nTotal balance remaining: NGN 107,680',
   paymentDate:      '16 Dec 2026',
   receivedBy:       'BuySmart Operations Desk',
   status:           'Confirmed',
-  notes:            'NGN 165,300 payment received and confirmed on 16 Dec 2026. The NGN 28,400 supplier difference is outstanding and is not included in the amount received.',
-  createdAt:        '2026-12-16T10:30:00.000Z',
+  notes:            'NGN 2,100,000 received and confirmed on 16 Dec 2026. A previous payment/credit of NGN 222,400 is included in the invoice settlement. The original invoice balance is NGN 79,280; the separate NGN 28,400 supplier difference remains unpaid. Total balance remaining: NGN 107,680.',
+  createdAt:        '2026-12-16T12:40:00.000Z',
 };
 
 // ─── Shipment ────────────────────────────────────────────────────────────────

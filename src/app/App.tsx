@@ -17,6 +17,7 @@ import {
   HowItWorksPage,
   InstallmentPage,
   PrivacyPage,
+  RequestCentrePage,
   ProjectsPage,
   ServicesPage,
   ShippingPage,
@@ -372,6 +373,8 @@ export default function App() {
         return <ContactPage />;
       case "/request-quote":
         return <BuySmartAiPage />;
+      case "/request-centre":
+        return <RequestCentrePage />;
       case "/shipments":
         return <ShipmentList />;
       case "/track/chinenye-esther-anoh":
