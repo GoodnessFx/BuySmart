@@ -200,6 +200,18 @@ export const routeMeta: Record<string, RouteMeta> = {
     description:
       "Read how BuySmart collects, uses, stores, and protects customer information under NDPR-aligned privacy terms.",
   },
+  "/review": {
+    title: "Rate BuySmart | Website Reviews",
+    description: "Share your genuine experience with BuySmart Procurement Limited.",
+  },
+  "/training": {
+    title: "BuySmart Training | Early Bird Registration",
+    description: "Learn procurement, car importation and hair importation with BuySmart Training.",
+  },
+  "/admin-reviews": {
+    title: "Website Reviews Admin | BuySmart",
+    description: "Protected BuySmart website review moderation desk.",
+  },
   "/why-choose-us": {
     title: "Why Choose BuySmart | Sourcing & Shipping",
     description: "Learn why BuySmart is the trusted sourcing and shipping partner for Nigerian business owners and bulk buyers.",

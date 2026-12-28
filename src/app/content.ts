@@ -1,4 +1,4 @@
-export const SITE_URL = "https://buy-smart-flax.vercel.app";
+export const SITE_URL = "https://www.buysmartprocurement.com";
 export const BUSINESS_NAME = "BuySmart Procurement Limited";
 export const WA_PHONE = "2348100130714";
 export const PHONE_DISPLAY = "0810 013 0714";
@@ -7,6 +7,8 @@ export const ADDRESS_LINE_1 = "6 Bassey Street, Egbeda";
 export const ADDRESS_LINE_2 = "Lagos 100276, Nigeria";
 export const GOOGLE_MAPS_URL =
   "https://www.google.com/maps/search/?api=1&query=6+Bassey+Street+Egbeda+Lagos";
+export const GOOGLE_PLACE_ID = "ChIJIby-K82ROxARJ3D_c-tPwNg";
+export const GOOGLE_REVIEW_URL = "https://search.google.com/local/writereview?placeid=ChIJIby-K82ROxARJ3D_c-tPwNg";
 export const WA_GREETING =
   "Hello BuySmart, I would like to request a quote for sourcing and shipping.";
 

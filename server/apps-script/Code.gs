@@ -21,6 +21,7 @@ const SHEETS = {
   CLIENTS: 'clients',
   AUDIT_LOG: 'audit_log',
   LOCKOUTS: 'lockouts',
+  REVIEWS: 'reviews',
 };
 
 const MAX_WRONG_ATTEMPTS = 5;
@@ -90,6 +91,69 @@ function ensureSheets() {
   getOrCreateSheet(SHEETS.LOCKOUTS, [
     'lock_id', 'actor', 'wrong_at', 'locked_until',
   ]);
+  getOrCreateSheet(SHEETS.REVIEWS, [
+    'review_id', 'name', 'rating', 'review', 'consent', 'status', 'client_key', 'created_at', 'moderated_at', 'moderated_by',
+  ]);
+}
+
+function publicReviewRows() {
+  return sheetRows(getSpreadsheet().getSheetByName(SHEETS.REVIEWS))
+    .filter(function (r) { return r.status === 'approved'; })
+    .sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); })
+    .map(function (r) { return { review_id: r.review_id, name: r.name, rating: Number(r.rating), review: r.review, created_at: r.created_at }; });
+}
+
+function reviewSummary() {
+  const reviews = publicReviewRows();
+  const total = reviews.reduce(function (sum, r) { return sum + Number(r.rating || 0); }, 0);
+  return jsonResponse({ ok: true, reviews: reviews, count: reviews.length, average: reviews.length ? Math.round((total / reviews.length) * 10) / 10 : 0 });
+}
+
+function handleSubmitReview(body) {
+  const name = String(body.name || '').trim();
+  const review = String(body.review || '').trim();
+  const rating = Number(body.rating);
+  const clientKey = String(body.client_key || '').trim();
+  if (!name || name.length > 100) return errorResponse('A valid name is required.', 400);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return errorResponse('Choose a rating from 1 to 5.', 400);
+  if (review.length > 1000) return errorResponse('Review is too long.', 400);
+  if (body.consent !== true) return errorResponse('Review consent is required.', 400);
+  if (!clientKey || clientKey.length > 120) return errorResponse('Invalid review session.', 400);
+  const cache = CacheService.getScriptCache();
+  const throttleKey = 'review:' + Utilities.base64EncodeWebSafe(clientKey).slice(0, 80);
+  if (cache.get(throttleKey)) return errorResponse('Please wait before submitting another review.', 429);
+  cache.put(throttleKey, '1', 3600);
+  const now = isoNow();
+  appendRows(getSpreadsheet().getSheetByName(SHEETS.REVIEWS), [[Utilities.getUuid(), name, rating, review, 'true', 'pending', clientKey, now, '', '']]);
+  return jsonResponse({ ok: true, created_at: now });
+}
+
+function listAllReviews(auth) {
+  if (auth.role !== 'admin') return errorResponse('Admin access required.', 403);
+  const rows = sheetRows(getSpreadsheet().getSheetByName(SHEETS.REVIEWS)).sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+  return jsonResponse({ ok: true, reviews: rows.map(function (r) { return { review_id: r.review_id, name: r.name, rating: Number(r.rating), review: r.review, status: r.status, created_at: r.created_at }; }) });
+}
+
+function moderateReview(body, auth) {
+  if (auth.role !== 'admin') return errorResponse('Admin access required.', 403);
+  const reviewId = String(body.review_id || '').trim();
+  const status = String(body.status || '').trim();
+  if (['approved', 'rejected'].indexOf(status) < 0) return errorResponse('Invalid review status.', 400);
+  const sheet = getSpreadsheet().getSheetByName(SHEETS.REVIEWS);
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const idCol = headers.indexOf('review_id'); const statusCol = headers.indexOf('status'); const moderatedAtCol = headers.indexOf('moderated_at'); const moderatedByCol = headers.indexOf('moderated_by');
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][idCol]) === reviewId) {
+      sheet.getRange(i + 1, statusCol + 1).setValue(status);
+      sheet.getRange(i + 1, moderatedAtCol + 1).setValue(isoNow());
+      sheet.getRange(i + 1, moderatedByCol + 1).setValue(auth.actor || 'admin');
+      logAction(auth.actor, auth.role, 'moderateReview', 'review', reviewId, { status: status });
+      return jsonResponse({ ok: true });
+    }
+  }
+  return errorResponse('Review not found.', 404);
+}
 function logAction(actor, role, action, targetType, targetId, details) {
   try {
     ensureSheets();
@@ -314,6 +378,8 @@ function doGet(e) {
     const params = e.parameter || {};
     const action = params.action;
 
+    if (action === 'reviews') return reviewSummary();
+
     if (action === 'tracking') {
       const id = params.id;
       if (!id) return errorResponse('Missing tracking id', 400);
@@ -361,6 +427,7 @@ function doPost(e) {
       ? JSON.parse(e.postData.contents)
       : (e.parameter || {});
     const action = body.action;
+    if (action === 'submitReview') return handleSubmitReview(body);
     const auth = authenticate(body.passphrase, body.actor || 'unknown');
     if (!auth.ok) return errorResponse(auth.error, 403);
 
@@ -368,6 +435,8 @@ function doPost(e) {
       case 'createShipment': return handleCreateShipment(body, auth);
       case 'addUpdate': return handleAddUpdate(body, auth);
       case 'bulkUpdate': return handleBulkUpdate(body, auth);
+      case 'listReviews': return listAllReviews(auth);
+      case 'moderateReview': return moderateReview(body, auth);
       default: return errorResponse('Unknown action', 400);
     }
   } catch (error) {

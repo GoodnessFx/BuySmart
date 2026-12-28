@@ -39,6 +39,10 @@ import { PublicInvoicePage } from "./components/invoice/PublicInvoicePage";
 import { ClientDashboard } from "./components/auth/ClientDashboard";
 import { getTawkConfig } from "./lib/auth";
 import { seedChinenye } from "./lib/chinenye-seed";
+import ReviewPage from "./components/ReviewPage";
+import ReviewAdminPage from "./components/auth/ReviewAdminPage";
+import { InstallPrompt } from "./components/InstallPrompt";
+import TrainingLandingPage from "./components/TrainingLandingPage";
 
 
 function buildLocalBusinessSchema() {
@@ -355,6 +359,12 @@ export default function App() {
         return <BlogPage onNavigate={navigate} />;
       case "/privacy-policy":
         return <PrivacyPage />;
+      case "/review":
+        return <ReviewPage />;
+      case "/training":
+        return <TrainingLandingPage />;
+      case "/admin-reviews":
+        return <ReviewAdminPage />;
       case "/why-choose-us":
         return <WhyChoosePage />;
       case "/who-its-for":
@@ -402,7 +412,7 @@ export default function App() {
   };
 
   // Portal routes: fullscreen, no site header/footer
-  const isPortalRoute = currentPath === "/login" || currentPath === "/admin" || currentPath === "/staff" || currentPath === "/client" || currentPath === "/client/dashboard" || currentPath === "/invoice";
+  const isPortalRoute = currentPath === "/login" || currentPath === "/admin" || currentPath === "/staff" || currentPath === "/client" || currentPath === "/client/dashboard" || currentPath === "/invoice" || currentPath === "/review" || currentPath === "/admin-reviews" || currentPath === "/training";
 
   if (isPortalRoute) {
     return (
@@ -423,6 +433,7 @@ export default function App() {
       <FloatingWhatsAppButton />
       <BackToTopButton />
       <CookieConsent />
+      <InstallPrompt />
     </div>
   );
 }
