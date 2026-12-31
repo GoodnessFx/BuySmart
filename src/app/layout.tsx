@@ -278,6 +278,10 @@ export const routeMeta: Record<string, RouteMeta> = {
     description:
       "Choose the right BuySmart procurement request form for electronics, vehicles, hair and beauty, equipment, bulk orders, or complaints.",
   },
+  "/invoice-generator": {
+    title: "Invoice Studio | BuySmart Procurement Limited",
+    description: "Create, save, print and share professional BuySmart invoices from one standalone invoice workspace.",
+  },
 };
 
 export function normalizePath(pathname: string) {

@@ -43,6 +43,7 @@ import ReviewPage from "./components/ReviewPage";
 import ReviewAdminPage from "./components/auth/ReviewAdminPage";
 import { InstallPrompt } from "./components/InstallPrompt";
 import TrainingLandingPage from "./components/TrainingLandingPage";
+import { InvoiceGeneratorApp } from "./components/invoice/InvoiceGeneratorApp";
 
 
 function buildLocalBusinessSchema() {
@@ -179,6 +180,7 @@ function getInitialRoute(): string {
 
     if (hash.startsWith("#invoice")) return "/invoice";
     const path = normalizePath(window.location.pathname);
+    if (path.startsWith("/invoice-generator")) return "/invoice-generator";
     if (path.startsWith("/invoice")) return "/invoice";
     return path;
   } catch {
@@ -404,6 +406,8 @@ export default function App() {
         return <ClientDashboard />;
       case "/invoice":
         return <PublicInvoicePage />;
+      case "/invoice-generator":
+        return <InvoiceGeneratorApp />;
       case "/company-policy":
         return <CompanyPolicyPage />;
       default:
@@ -412,7 +416,7 @@ export default function App() {
   };
 
   // Portal routes: fullscreen, no site header/footer
-  const isPortalRoute = currentPath === "/login" || currentPath === "/admin" || currentPath === "/staff" || currentPath === "/client" || currentPath === "/client/dashboard" || currentPath === "/invoice" || currentPath === "/review" || currentPath === "/admin-reviews" || currentPath === "/training";
+  const isPortalRoute = currentPath === "/login" || currentPath === "/admin" || currentPath === "/staff" || currentPath === "/client" || currentPath === "/client/dashboard" || currentPath === "/invoice" || currentPath === "/invoice-generator" || currentPath === "/review" || currentPath === "/admin-reviews" || currentPath === "/training";
 
   if (isPortalRoute) {
     return (

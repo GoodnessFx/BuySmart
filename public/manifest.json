@@ -11,5 +11,8 @@
   "background_color": "#FAFAF8",
   "theme_color": "#C9A227",
   "display": "standalone",
-  "orientation": "portrait"
+  "orientation": "portrait",
+  "shortcuts": [
+    { "name": "Create invoice", "short_name": "Invoice", "url": "/invoice-generator", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
+  ]
 }
