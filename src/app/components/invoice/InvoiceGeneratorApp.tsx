@@ -47,7 +47,9 @@ export function InvoiceGeneratorApp() {
   const [installEvent, setInstallEvent] = useState<((...args: any[]) => Promise<void>) | null>(null);
 
   useEffect(() => {
-    const stored = getSaved(); setHistory(stored); setInvoice(blankInvoice(stored));
+    const stored = getSaved();
+    const requestedType = new URLSearchParams(window.location.search).get('document') === 'receipt' ? 'receipt' : 'invoice';
+    setHistory(stored); setDocumentType(requestedType); setInvoice(blankInvoice(stored, requestedType));
     const capture = (event: Event) => { event.preventDefault(); setInstallEvent(() => (event as Event & { prompt: () => Promise<void> }).prompt); };
     window.addEventListener('beforeinstallprompt', capture); return () => window.removeEventListener('beforeinstallprompt', capture);
   }, []);

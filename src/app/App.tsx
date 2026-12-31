@@ -260,6 +260,7 @@ export default function App() {
     setMetaTag("twitter:description", activeMeta.description);
     upsertLink("canonical", `${SITE_URL}${currentPath === "/" ? "" : currentPath}`);
     upsertLink("icon", `${SITE_URL}/brand/favicon.png`);
+    upsertLink("manifest", `${SITE_URL}${currentPath === "/invoice-generator" ? "/invoice-studio-manifest.json" : "/manifest.json"}`);
 
     const schemaId = "buysmart-schema";
     let schemaElement = document.getElementById(schemaId) as HTMLScriptElement | null;

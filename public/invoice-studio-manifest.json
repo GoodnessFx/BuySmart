@@ -1,0 +1,20 @@
+{
+  "id": "/invoice-generator",
+  "short_name": "Invoice Studio",
+  "name": "BuySmart Invoice & Receipt Studio",
+  "description": "Secure BuySmart invoice and official receipt workspace.",
+  "start_url": "/invoice-generator",
+  "scope": "/invoice-generator",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7fb",
+  "theme_color": "#111111",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Create invoice", "short_name": "Invoice", "url": "/invoice-generator" },
+    { "name": "Create receipt", "short_name": "Receipt", "url": "/invoice-generator?document=receipt" }
+  ]
+}
