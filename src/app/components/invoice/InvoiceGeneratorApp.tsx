@@ -4,6 +4,7 @@ import {
   Home, Menu, Palette, Plus, Printer, ReceiptText, Search, Settings2, Share2, Trash2, X,
 } from 'lucide-react';
 import { downloadInvoicePDF, downloadReceiptPDF } from '../../lib/pdf';
+import { getAuthUser } from '../../lib/auth';
 import type { InvoiceRecord, ReceiptRecord } from '../../lib/auth';
 
 type LineItem = { id: string; description: string; quantity: number; rate: number };
@@ -33,6 +34,10 @@ function getSaved(): Invoice[] {
 }
 
 export function InvoiceGeneratorApp() {
+  const isAdmin = getAuthUser()?.role === 'admin';
+  if (!isAdmin) {
+    return <div className="flex min-h-screen items-center justify-center bg-[#fafaf8] p-6"><div className="w-full max-w-md rounded-3xl border border-[#ece8df] bg-white p-8 text-center shadow-sm"><img src="/brand/icon-192.png" alt="BuySmart" className="mx-auto h-16 w-16 rounded-2xl" /><h1 className="mt-5 text-xl font-black text-[#111111]">Admin access required</h1><p className="mt-2 text-sm leading-6 text-[#66615b]">Invoice Studio is available from the secure BuySmart Management Desk after you sign in.</p><a href="/login" className="mt-6 inline-flex rounded-2xl bg-[#111111] px-5 py-3 text-sm font-bold text-white">Go to admin login</a></div></div>;
+  }
   const [history, setHistory] = useState<Invoice[]>([]);
   const [invoice, setInvoice] = useState<Invoice>(() => blankInvoice([]));
   const [documentType, setDocumentType] = useState<'invoice' | 'receipt'>('invoice');

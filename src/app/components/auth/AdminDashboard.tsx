@@ -93,6 +93,7 @@ import { AdminInvoiceAssistant } from './AdminInvoiceAssistant';
 import { AdminReceiptAssistant } from './AdminReceiptAssistant';
 import { DEFAULT_INVOICE_TERMS } from '../../lib/invoice-assistant';
 import { getInvoicePaidAfterReceipt } from '../../lib/receipt-assistant';
+import { InvoiceGeneratorApp } from '../invoice/InvoiceGeneratorApp';
 
 const inputStyle =
   'block w-full rounded-2xl border border-[#DED9CF] bg-white px-4 py-3 text-sm text-[#111111] outline-none transition focus:border-[#C9A227]';
@@ -117,7 +118,9 @@ type AdminTab =
   | 'shipments'
   | 'clients'
   | 'rates'
-  | 'reports';
+  | 'reports'
+  | 'invoice-studio';
+  
 
 type AdminTourStep = {
   target: AdminTab | 'notifications';
@@ -1748,6 +1751,7 @@ Thank you for choosing Buysmart Procurement Limited.`;
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-[#ECE8DF]/60 py-2">
           {[
             { id: 'invoices', label: 'Invoices Desk', icon: FileText, badge: invoices.length },
+            ...(user?.role === 'admin' ? [{ id: 'invoice-studio', label: 'Invoice Studio', icon: FileText }] : []),
             { id: 'receipts', label: 'Official Receipts', icon: ReceiptIcon, badge: receipts.length },
             { id: 'shipments', label: 'Shipments & Milestones', icon: Truck, badge: shipments.length },
             { id: 'clients', label: 'Clients Directory & Folders', icon: Users, badge: clients.length },
@@ -1813,6 +1817,11 @@ Thank you for choosing Buysmart Procurement Limited.`;
 
       {/* Main Content Area */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {activeTab === 'invoice-studio' && user?.role === 'admin' && (
+          <div className="-mx-4 -my-8 sm:-mx-6 lg:-mx-8">
+            <InvoiceGeneratorApp />
+          </div>
+        )}
         {activeTab === 'ai-invoice' && user?.role === 'admin' && (
           <AdminInvoiceAssistant
             clients={clients}
