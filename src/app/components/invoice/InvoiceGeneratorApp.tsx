@@ -4,7 +4,7 @@ import {
   Home, Menu, Palette, Plus, Printer, ReceiptText, Search, Settings2, Share2, Trash2, X,
 } from 'lucide-react';
 import { downloadInvoicePDF, downloadReceiptPDF } from '../../lib/pdf';
-import { getAuthUser } from '../../lib/auth';
+import { getAuthUser, numberToWordsNaira, saveInvoice as saveOfficialInvoice, saveReceipt as saveOfficialReceipt } from '../../lib/auth';
 import type { InvoiceRecord, ReceiptRecord } from '../../lib/auth';
 
 type LineItem = { id: string; description: string; quantity: number; rate: number };
@@ -66,6 +66,12 @@ export function InvoiceGeneratorApp() {
     if (!invoice.items.some((item) => item.description.trim() && item.rate > 0)) { setNotice('Add at least one priced item before saving.'); return; }
     const saved = [{ ...invoice, documentType, createdAt: new Date().toISOString() }, ...history.filter((item) => item.id !== invoice.id)];
     setHistory(saved); localStorage.setItem(KEY, JSON.stringify(saved)); setNotice(`${invoice.number} saved to ${documentType} history.`);
+    const lines = invoice.items.map((item) => ({ id: item.id, type: 'goods' as const, description: item.description || 'Service line', quantity: Number(item.quantity) || 1, rate: Number(item.rate) || 0, amount: (Number(item.quantity) || 0) * (Number(item.rate) || 0) }));
+    if (documentType === 'invoice') {
+      saveOfficialInvoice({ id: invoice.id, invoiceNumber: invoice.number, clientName: invoice.customer, clientPhone: invoice.phone, clientWhatsApp: invoice.phone, clientEmail: invoice.email, clientAddress: invoice.address, currency: invoice.currency, exchangeRate: 1, exchangeRateDate: invoice.date, previousBalance: 0, discount: discountAmount, terms: invoice.notes, lines, subtotal, total, amountPaid: 0, status: 'Unpaid', paymentLink: '', createdAt: invoice.date, dueDate: invoice.dueDate, notes: invoice.notes });
+    } else {
+      saveOfficialReceipt({ id: invoice.id, receiptNumber: invoice.number, invoiceNumber: invoice.number.replace('BSP-RCPT', 'BSP'), clientName: invoice.customer, clientPhone: invoice.phone, clientEmail: invoice.email, paymentMethod: 'Bank Transfer', referenceNumber: invoice.number, amountPaid: total, amountInWords: numberToWordsNaira(total), balanceRemaining: 0, paymentFor: lines.map((line) => line.description).join(', '), paymentDate: invoice.date, receivedBy: 'BuySmart Procurement Limited', status: 'Confirmed', notes: invoice.notes, createdAt: invoice.createdAt });
+    }
   }
 
   function startNew(type: 'invoice' | 'receipt' = documentType) { setDocumentType(type); setInvoice(blankInvoice(history, type)); setSection('new'); setNotice(''); }
