@@ -165,6 +165,7 @@ function injectAllowedScripts() {
 function getInitialRoute(): string {
   if (typeof window === "undefined") return "/";
   try {
+    if (window.location.hostname.toLowerCase().startsWith("invoice.")) return "/invoice-generator";
     const searchParams = new URLSearchParams(window.location.search);
     if (searchParams.has("num") || searchParams.has("invoice") || searchParams.has("receipt")) {
       return "/invoice";
@@ -260,7 +261,8 @@ export default function App() {
     setMetaTag("twitter:description", activeMeta.description);
     upsertLink("canonical", `${SITE_URL}${currentPath === "/" ? "" : currentPath}`);
     upsertLink("icon", `${SITE_URL}/brand/favicon.png`);
-    upsertLink("manifest", `${SITE_URL}${currentPath === "/invoice-generator" ? "/invoice-studio-manifest.json" : "/manifest.json"}`);
+    const invoiceHost = typeof window !== "undefined" && window.location.hostname.toLowerCase().startsWith("invoice.");
+    upsertLink("manifest", `${SITE_URL}${currentPath === "/invoice-generator" || invoiceHost ? "/invoice-studio-manifest.json" : "/manifest.json"}`);
 
     const schemaId = "buysmart-schema";
     let schemaElement = document.getElementById(schemaId) as HTMLScriptElement | null;
