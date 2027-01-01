@@ -146,6 +146,48 @@ export async function loadClientWorkspace(authUserId: string): Promise<Workspace
   };
 }
 
+export async function loadStaffWorkspace(): Promise<WorkspaceData | null> {
+  if (!supabaseConfigured) return null;
+  const client = requireSupabase();
+  const { data: sessionData } = await client.auth.getUser();
+  if (!sessionData.user) return null;
+  const { data: roleRow } = await client.from('user_roles').select('role').eq('user_id', sessionData.user.id).maybeSingle();
+  if (!roleRow || !['admin', 'staff'].includes(roleRow.role)) return null;
+
+  const [{ data: clients }, { data: invoiceRows }, { data: receiptRows }, { data: shipmentRows }] = await Promise.all([
+    client.from('clients').select('*').order('created_at', { ascending: false }),
+    client.from('invoices').select('*, clients(name, phone, whatsapp, email, address)').order('created_at', { ascending: false }),
+    client.from('receipts').select('*').order('created_at', { ascending: false }),
+    client.from('shipments').select('*, clients(name, phone, email, client_code)').order('updated_at', { ascending: false }),
+  ]);
+  const invoiceIds = (invoiceRows || []).map((row: any) => row.id);
+  const { data: itemRows } = invoiceIds.length
+    ? await client.from('invoice_items').select('*').in('invoice_id', invoiceIds)
+    : { data: [] as any[] };
+  const clientById = new Map((clients || []).map((row: any) => [row.id, row]));
+  return {
+    clients: (clients || []).map(mapClient),
+    invoices: (invoiceRows || []).map((row: any) => mapInvoice(row, (itemRows || []).filter((item: any) => item.invoice_id === row.id))),
+    receipts: (receiptRows || []).map((row: any): ReceiptRecord => {
+      const owner = clientById.get((invoiceRows || []).find((invoice: any) => invoice.id === row.invoice_id)?.client_id);
+      return {
+        id: row.id, receiptNumber: row.receipt_number, invoiceNumber: (invoiceRows || []).find((invoice: any) => invoice.id === row.invoice_id)?.invoice_number || '',
+        clientName: owner?.name || '', clientPhone: owner?.phone || '', clientEmail: owner?.email || '', paymentMethod: row.payment_method,
+        referenceNumber: row.reference_number || '', amountPaid: Number(row.amount_paid || 0), amountInWords: '', balanceRemaining: 0,
+        paymentFor: row.payment_for || '', paymentDate: row.payment_date, receivedBy: 'BuySmart Procurement Limited', status: row.status,
+        notes: row.notes || '', createdAt: row.created_at,
+      };
+    }),
+    shipments: (shipmentRows || []).map((row: any): ShipmentItem => ({
+      id: row.id, trackingNumber: row.tracking_number, clientName: row.clients?.name || '', clientEmail: row.clients?.email || '',
+      clientPhone: row.clients?.phone || '', origin: 'China', destination: 'Nigeria', mode: 'sea', status: asShipmentStatus(row.status),
+      weight: 0, description: '', estimatedArrival: row.estimated_arrival || '', lastUpdated: row.updated_at, staffNotes: row.staff_notes || '',
+      progressPercent: Number(row.progress_percent || 0), stages: [], currentLocation: row.current_location || '', assignedClientId: row.client_id || '',
+      assignedClientCode: row.clients?.client_code || '',
+    })),
+  };
+}
+
 export async function updateRemoteClient(clientId: string, profile: Partial<ClientProfile>) {
   if (!supabaseConfigured) return;
   const client = requireSupabase();

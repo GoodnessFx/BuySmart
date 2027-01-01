@@ -94,6 +94,8 @@ import { AdminReceiptAssistant } from './AdminReceiptAssistant';
 import { DEFAULT_INVOICE_TERMS } from '../../lib/invoice-assistant';
 import { getInvoicePaidAfterReceipt } from '../../lib/receipt-assistant';
 import { InvoiceGeneratorApp } from '../invoice/InvoiceGeneratorApp';
+import { subscribeToSupabaseTables } from '../../lib/supabase';
+import { loadStaffWorkspace } from '../../lib/supabase-workspace';
 
 const inputStyle =
   'block w-full rounded-2xl border border-[#DED9CF] bg-white px-4 py-3 text-sm text-[#111111] outline-none transition focus:border-[#C9A227]';
@@ -645,6 +647,27 @@ export function AdminDashboard() {
           }
     );
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    const refreshRemoteWorkspace = async () => {
+      const remote = await loadStaffWorkspace();
+      if (cancelled || !remote) return;
+      setClients(remote.clients);
+      setInvoices(remote.invoices);
+      setReceipts(remote.receipts);
+      setShipments(remote.shipments);
+    };
+    void refreshRemoteWorkspace();
+    const unsubscribe = subscribeToSupabaseTables(
+      ['clients', 'invoices', 'invoice_items', 'receipts', 'shipments'],
+      () => void refreshRemoteWorkspace(),
+    );
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
 
   const notifyTimerRef = useRef<number | null>(null);
 

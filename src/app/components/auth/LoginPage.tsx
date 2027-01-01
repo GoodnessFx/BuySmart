@@ -31,7 +31,7 @@ import {
   type ClientProfile,
 } from '../../lib/auth';
 import { setSessionPassphrase } from '../../lib/sheets';
-import { requireSupabase, signInClient, signUpClient, supabaseConfigured } from '../../lib/supabase';
+import { requireSupabase, signInClient, signInStaff, signUpClient, supabaseConfigured } from '../../lib/supabase';
 
 const GOOGLE_CLIENT_ID = '24300395823-bhdi9ga429mgj053afjl3gnionf53ctb.apps.googleusercontent.com';
 
@@ -290,17 +290,23 @@ export default function LoginPage() {
 
       try {
         if (role === 'admin') {
-          // Strict Single Master Password & Email Check
-          if (!verifyAdminCredentials(email, password)) {
-            setError(
-              'Access denied. Only authorized BuySmart Management credentials can access this console. Please verify your administrative email and master password.'
-            );
+          let staffUserId = 'admin-1';
+          if (supabaseConfigured) {
+            const { data, error: staffError } = await signInStaff(email, password);
+            if (staffError || !data.user) {
+              setError(staffError?.message || 'This account is not authorised for the management desk.');
+              setLoading(false);
+              return;
+            }
+            staffUserId = data.user.id;
+          } else if (!verifyAdminCredentials(email, password)) {
+            setError('Access denied. Only authorized BuySmart Management credentials can access this console.');
             setLoading(false);
             return;
           }
 
           const user: AuthUser = {
-            id: 'admin-1',
+            id: staffUserId,
             name: 'Founder & Management Desk',
             email: 'admin@buysmart.ng',
             role: 'admin',
