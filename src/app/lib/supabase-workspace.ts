@@ -201,3 +201,20 @@ export async function updateRemoteClient(clientId: string, profile: Partial<Clie
     updated_at: new Date().toISOString(),
   }).eq('id', clientId);
 }
+
+export async function createRemoteClient(profile: ClientProfile): Promise<ClientProfile | null> {
+  if (!supabaseConfigured) return null;
+  const client = requireSupabase();
+  const { data, error } = await client.from('clients').insert({
+    name: profile.name,
+    email: profile.email,
+    phone: profile.phone,
+    whatsapp: profile.whatsapp,
+    address: profile.address,
+    city: profile.city,
+    state: profile.state,
+    client_code: profile.clientCode,
+  }).select('*').single();
+  if (error) throw error;
+  return data ? mapClient(data) : null;
+}

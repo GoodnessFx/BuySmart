@@ -95,7 +95,7 @@ import { DEFAULT_INVOICE_TERMS } from '../../lib/invoice-assistant';
 import { getInvoicePaidAfterReceipt } from '../../lib/receipt-assistant';
 import { InvoiceGeneratorApp } from '../invoice/InvoiceGeneratorApp';
 import { subscribeToSupabaseTables } from '../../lib/supabase';
-import { loadStaffWorkspace } from '../../lib/supabase-workspace';
+import { createRemoteClient, loadStaffWorkspace, updateRemoteClient } from '../../lib/supabase-workspace';
 
 const inputStyle =
   'block w-full rounded-2xl border border-[#DED9CF] bg-white px-4 py-3 text-sm text-[#111111] outline-none transition focus:border-[#C9A227]';
@@ -1187,7 +1187,7 @@ export function AdminDashboard() {
   };
 
   // Founder Edit Client Profile from Admin Desk
-  const handleSaveClientEdit = (e: React.FormEvent) => {
+  const handleSaveClientEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedClientFolder) return;
     const updatedClient: ClientProfile = {
@@ -1196,12 +1196,17 @@ export function AdminDashboard() {
     };
     const updatedList = saveClient(updatedClient);
     setClients(updatedList);
+    try {
+      await updateRemoteClient(updatedClient.id, updatedClient);
+    } catch {
+      showNotify('The local profile was saved, but Supabase could not update it.', 'error');
+    }
     setSelectedClientFolder(updatedClient);
     setIsEditingClient(false);
     showNotify(`Client profile for ${updatedClient.name} updated successfully!`);
   };
 
-  const handleAddClientSubmit = (e: React.FormEvent) => {
+  const handleAddClientSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClientForm.name.trim() || !newClientForm.phone.trim()) {
       showNotify('Client name and phone number are required.', 'error');
@@ -1233,6 +1238,14 @@ export function AdminDashboard() {
 
     const updated = saveClient(client);
     setClients(updated);
+    try {
+      const remoteClient = await createRemoteClient(client);
+      if (remoteClient) {
+        setClients((current) => [remoteClient, ...current.filter((item) => item.id !== client.id)]);
+      }
+    } catch {
+      showNotify('The client was saved locally, but could not be saved to Supabase. Check your staff login.', 'error');
+    }
     setShowAddClientModal(false);
     setNewClientForm({
       name: '',
