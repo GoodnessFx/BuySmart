@@ -39,6 +39,8 @@ import {
 import { downloadInvoicePDF, downloadReceiptPDF } from '../../lib/pdf';
 import { ModernTrackingCard } from '../shipments/ModernTrackingCard';
 import { COMPANY_BANK_ACCOUNTS } from '../../lib/bank';
+import { signOutSupabase, subscribeToSupabaseTables } from '../../lib/supabase';
+import { loadClientWorkspace, updateRemoteClient } from '../../lib/supabase-workspace';
 import {
   getAuthUser,
   clearAuthUser,
@@ -283,6 +285,22 @@ export function ClientDashboard() {
     setRates(getShippingRates());
     setTawkConfig(getTawkConfig());
 
+    let cancelled = false;
+    const refreshRemoteWorkspace = async () => {
+      if (!user?.id) return;
+      const remote = await loadClientWorkspace(user.id);
+      if (cancelled || !remote) return;
+      setInvoices(remote.invoices);
+      setReceipts(remote.receipts);
+      setShipments(remote.shipments);
+      if (remote.clients[0]) setProfile(remote.clients[0]);
+    };
+    void refreshRemoteWorkspace();
+    const unsubscribe = subscribeToSupabaseTables(
+      ['clients', 'invoices', 'invoice_items', 'receipts', 'shipments'],
+      () => void refreshRemoteWorkspace(),
+    );
+
     const clientData = user?.email ? findClientByEmail(user.email) : undefined;
     if (clientData) {
       setProfile(clientData);
@@ -303,6 +321,11 @@ export function ClientDashboard() {
       setProfWhatsapp(user.phone || '');
       setProfEmail(user.email || '');
     }
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [user]);
 
   useEffect(() => {
@@ -369,6 +392,7 @@ export function ClientDashboard() {
 
   const handleSignOut = () => {
     clearClientTourSession(clientTourIdentity);
+    void signOutSupabase();
     clearAuthUser();
     window.location.href = '/login';
   };
@@ -395,6 +419,7 @@ export function ClientDashboard() {
     };
 
     saveClient(updatedClient);
+    if (profile?.id) void updateRemoteClient(profile.id, updatedClient);
     setProfile(updatedClient);
 
     const updatedAuth: AuthUser = {

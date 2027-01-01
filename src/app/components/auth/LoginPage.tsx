@@ -31,6 +31,7 @@ import {
   type ClientProfile,
 } from '../../lib/auth';
 import { setSessionPassphrase } from '../../lib/sheets';
+import { requireSupabase, signInClient, signUpClient, supabaseConfigured } from '../../lib/supabase';
 
 const GOOGLE_CLIENT_ID = '24300395823-bhdi9ga429mgj053afjl3gnionf53ctb.apps.googleusercontent.com';
 
@@ -327,6 +328,22 @@ export default function LoginPage() {
               return;
             }
 
+            if (supabaseConfigured) {
+              const { data, error: signUpError } = await signUpClient({
+                email,
+                password,
+                name: clientName,
+                phone: clientPhone,
+              });
+              if (signUpError) throw signUpError;
+              if (!data.user) throw new Error('Supabase did not create the client account.');
+              if (!data.session) {
+                setSuccess('Account created. Check your email to confirm it, then sign in to open your Client Portal.');
+                setLoading(false);
+                return;
+              }
+            }
+
             // Prevent duplicate registration
             const regResult = registerNewClient({
               id: 'client-' + Date.now(),
@@ -388,9 +405,36 @@ export default function LoginPage() {
               return;
             }
 
-            const existing = findClientByEmail(email);
+            let existing = findClientByEmail(email);
+            let supabaseUserId: string | undefined;
+            if (supabaseConfigured) {
+              const { data, error: signInError } = await signInClient(email, password);
+              if (signInError || !data.user) throw signInError || new Error('Supabase sign-in failed.');
+              supabaseUserId = data.user.id;
+              const { data: remoteClient } = await requireSupabase()
+                .from('clients')
+                .select('*')
+                .eq('auth_user_id', data.user.id)
+                .maybeSingle();
+              if (remoteClient) {
+                existing = {
+                  id: remoteClient.id,
+                  name: remoteClient.name,
+                  email: remoteClient.email || email.trim().toLowerCase(),
+                  phone: remoteClient.phone || '',
+                  whatsapp: remoteClient.whatsapp || undefined,
+                  address: remoteClient.address || undefined,
+                  city: remoteClient.city || undefined,
+                  state: remoteClient.state || undefined,
+                  clientCode: remoteClient.client_code || '',
+                  signupMethod: 'email',
+                  createdAt: remoteClient.created_at,
+                };
+                saveClient(existing);
+              }
+            }
             const authUser: AuthUser = {
-              id: existing?.id || 'client-' + Date.now(),
+              id: supabaseUserId || existing?.id || 'client-' + Date.now(),
               name: existing?.name || email.split('@')[0],
               email: email.trim().toLowerCase(),
               phone: existing?.phone || '0810 013 0714',
