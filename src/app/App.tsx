@@ -44,6 +44,7 @@ import ReviewAdminPage from "./components/auth/ReviewAdminPage";
 import { InstallPrompt } from "./components/InstallPrompt";
 import TrainingLandingPage from "./components/TrainingLandingPage";
 import { InvoiceGeneratorApp } from "./components/invoice/InvoiceGeneratorApp";
+import { startSiteAnalytics, trackPageView } from "./lib/analytics";
 
 
 function buildLocalBusinessSchema() {
@@ -194,6 +195,11 @@ export default function App() {
   // always finds Chinenye's data already in localStorage when it loads state.
   seedChinenye();
 
+  // Site analytics: one page view + presence heartbeat per route (never on admin pages).
+  useEffect(() => {
+    startSiteAnalytics();
+  }, []);
+
   const [currentPath, setCurrentPath] = useState(getInitialRoute);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState("");
@@ -300,6 +306,12 @@ export default function App() {
 
     schemaElement.text = JSON.stringify(schemas.length === 1 ? schemas[0] : schemas);
   }, [activeMeta.description, activeMeta.title, activePost, currentPath]);
+
+  useEffect(() => {
+    // Wait a tick so the page title effect above has run before the view is recorded.
+    const timer = window.setTimeout(() => trackPageView(currentPath), 80);
+    return () => window.clearTimeout(timer);
+  }, [currentPath]);
 
   // Dynamic Tawk.to Live Desk injection when configured by Admin
   useEffect(() => {

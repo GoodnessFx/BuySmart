@@ -191,6 +191,18 @@ export async function loadStaffWorkspace(): Promise<WorkspaceData | null> {
 export async function updateRemoteClient(clientId: string, profile: Partial<ClientProfile>) {
   if (!supabaseConfigured) return;
   const client = requireSupabase();
+  let targetId = clientId;
+  const { data: existing } = await client.from('clients').select('id').eq('id', clientId).maybeSingle();
+  if (!existing) {
+    const { data: byEmail } = profile.email
+      ? await client.from('clients').select('id').eq('email', profile.email.trim().toLowerCase()).maybeSingle()
+      : { data: null };
+    const { data: byCode } = !byEmail && profile.clientCode
+      ? await client.from('clients').select('id').eq('client_code', profile.clientCode).maybeSingle()
+      : { data: null };
+    targetId = byEmail?.id || byCode?.id || '';
+  }
+  if (!targetId) return;
   await client.from('clients').update({
     name: profile.name,
     phone: profile.phone,
@@ -199,7 +211,7 @@ export async function updateRemoteClient(clientId: string, profile: Partial<Clie
     city: profile.city,
     state: profile.state,
     updated_at: new Date().toISOString(),
-  }).eq('id', clientId);
+  }).eq('id', targetId);
 }
 
 export async function createRemoteClient(profile: ClientProfile): Promise<ClientProfile | null> {
@@ -217,4 +229,104 @@ export async function createRemoteClient(profile: ClientProfile): Promise<Client
   }).select('*').single();
   if (error) throw error;
   return data ? mapClient(data) : null;
+}
+
+async function resolveRemoteClientId(
+  client: ReturnType<typeof requireSupabase>,
+  lookup: { id?: string; code?: string; email?: string },
+): Promise<string | null> {
+  if (lookup.id) {
+    const { data } = await client.from('clients').select('id').eq('id', lookup.id).maybeSingle();
+    if (data?.id) return data.id;
+  }
+  if (lookup.code) {
+    const { data } = await client.from('clients').select('id').eq('client_code', lookup.code).maybeSingle();
+    if (data?.id) return data.id;
+  }
+  if (lookup.email) {
+    const { data } = await client.from('clients').select('id').eq('email', lookup.email.trim().toLowerCase()).maybeSingle();
+    if (data?.id) return data.id;
+  }
+  return null;
+}
+
+export async function upsertRemoteInvoice(record: InvoiceRecord) {
+  if (!supabaseConfigured) return;
+  const client = requireSupabase();
+  const clientId = await resolveRemoteClientId(client, {
+    id: record.clientId,
+    code: (record as any).clientCode,
+    email: record.clientEmail,
+  });
+  const { data: invoice, error } = await client.from('invoices').upsert({
+    invoice_number: record.invoiceNumber,
+    client_id: clientId,
+    status: record.status,
+    currency: record.currency || 'NGN',
+    subtotal: record.subtotal,
+    discount: record.discount,
+    total: record.total,
+    amount_paid: record.amountPaid,
+    due_date: record.dueDate || null,
+    notes: record.notes || null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'invoice_number' }).select('id').single();
+  if (error || !invoice) throw error || new Error('Supabase did not save the invoice.');
+  await client.from('invoice_items').delete().eq('invoice_id', invoice.id);
+  if (record.lines.length) {
+    const { error: itemError } = await client.from('invoice_items').insert(record.lines.map((line) => ({
+      invoice_id: invoice.id,
+      category: line.type,
+      description: line.description,
+      quantity: line.quantity,
+      rate: line.rate || line.amount,
+      amount: line.amount,
+    })));
+    if (itemError) throw itemError;
+  }
+}
+
+export async function deleteRemoteInvoice(invoiceNumber: string) {
+  if (!supabaseConfigured) return;
+  const { error } = await requireSupabase().from('invoices').delete().eq('invoice_number', invoiceNumber);
+  if (error) throw error;
+}
+
+export async function upsertRemoteReceipt(record: ReceiptRecord) {
+  if (!supabaseConfigured) return;
+  const client = requireSupabase();
+  const { data: invoice } = await client.from('invoices').select('id').eq('invoice_number', record.invoiceNumber).maybeSingle();
+  const { error } = await client.from('receipts').upsert({
+    invoice_id: invoice?.id || null,
+    receipt_number: record.receiptNumber,
+    amount_paid: record.amountPaid,
+    payment_method: record.paymentMethod,
+    reference_number: record.referenceNumber || null,
+    payment_for: record.paymentFor || null,
+    payment_date: record.paymentDate,
+    status: record.status,
+    notes: record.notes || null,
+  }, { onConflict: 'receipt_number' });
+  if (error) throw error;
+}
+
+export async function upsertRemoteShipment(record: ShipmentItem) {
+  if (!supabaseConfigured) return;
+  const client = requireSupabase();
+  const owner = await resolveRemoteClientId(client, {
+    id: record.assignedClientId,
+    code: record.assignedClientCode,
+    email: record.clientEmail,
+  });
+  const { error } = await client.from('shipments').upsert({
+    client_id: owner?.id || null,
+    tracking_number: record.trackingNumber,
+    status: record.status,
+    current_location: record.currentLocation || null,
+    progress_percent: record.progressPercent,
+    estimated_arrival: record.estimatedArrival || null,
+    staff_notes: record.staffNotes || null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'tracking_number' });
+  if (error) throw error;
 }

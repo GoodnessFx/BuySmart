@@ -48,6 +48,7 @@ import {
   BookOpen,
   Compass,
   Sparkles,
+  Activity,
 } from 'lucide-react';
 import { downloadInvoicePDF, downloadReceiptPDF } from '../../lib/pdf';
 import { buildPublicInvoiceLink, buildPublicReceiptLink } from '../../lib/invoice-link';
@@ -91,11 +92,12 @@ import {
 } from '../../lib/auth';
 import { AdminInvoiceAssistant } from './AdminInvoiceAssistant';
 import { AdminReceiptAssistant } from './AdminReceiptAssistant';
+import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { DEFAULT_INVOICE_TERMS } from '../../lib/invoice-assistant';
 import { getInvoicePaidAfterReceipt } from '../../lib/receipt-assistant';
 import { InvoiceGeneratorApp } from '../invoice/InvoiceGeneratorApp';
 import { subscribeToSupabaseTables } from '../../lib/supabase';
-import { createRemoteClient, loadStaffWorkspace, updateRemoteClient } from '../../lib/supabase-workspace';
+import { createRemoteClient, deleteRemoteInvoice, loadStaffWorkspace, updateRemoteClient, upsertRemoteInvoice, upsertRemoteReceipt, upsertRemoteShipment } from '../../lib/supabase-workspace';
 
 const inputStyle =
   'block w-full rounded-2xl border border-[#DED9CF] bg-white px-4 py-3 text-sm text-[#111111] outline-none transition focus:border-[#C9A227]';
@@ -121,7 +123,8 @@ type AdminTab =
   | 'clients'
   | 'rates'
   | 'reports'
-  | 'invoice-studio';
+  | 'invoice-studio'
+  | 'analytics';
   
 
 type AdminTourStep = {
@@ -926,6 +929,9 @@ export function AdminDashboard() {
     };
 
     saveInvoice(recordToSave);
+    void upsertRemoteInvoice(recordToSave).catch(() => {
+      showNotify('Saved in this browser, but Supabase did not receive the invoice. Check your staff connection.', 'error');
+    });
     const storedInvoices = getStoredInvoices();
     const wasStored = storedInvoices.some(
       (invoice) =>
@@ -1002,6 +1008,9 @@ export function AdminDashboard() {
     if (!window.confirm(`Delete invoice ${inv.invoiceNumber} for ${inv.clientName}? This cannot be undone.`)) return;
     const updated = deleteInvoice(inv.id);
     setInvoices(updated);
+    void deleteRemoteInvoice(inv.invoiceNumber).catch(() => {
+      showNotify(`Invoice ${inv.invoiceNumber} removed here, but Supabase could not delete it.`, 'error');
+    });
     if (invoiceForm.id === inv.id) {
       setInvoiceForm(createBlankInvoice(updated.map((i) => i.invoiceNumber)));
     }
@@ -1053,10 +1062,16 @@ export function AdminDashboard() {
       };
       updatedInvoice.paymentLink = buildPublicInvoiceLink(updatedInvoice);
       setInvoices(saveInvoice(updatedInvoice));
+      void upsertRemoteInvoice(updatedInvoice).catch(() => {
+        showNotify('Receipt saved here, but the invoice payment update did not reach Supabase.', 'error');
+      });
       recordToSave.balanceRemaining = Math.max(0, relatedInvoice.total - amountPaid);
     }
 
     const updated = saveReceipt(recordToSave);
+    void upsertRemoteReceipt(recordToSave).catch(() => {
+      showNotify('Receipt saved in this browser, but Supabase did not receive it. Check your staff connection.', 'error');
+    });
     setReceipts(updated);
     setReceiptForm(createBlankReceipt(updated.map((receipt) => receipt.receiptNumber)));
     setSendReceiptTarget(recordToSave);
@@ -1124,6 +1139,12 @@ export function AdminDashboard() {
       newShipmentLocation
     );
     setShipments(updated);
+    const updatedShipment = updated.find((item) => item.id === updatingShipment.id);
+    if (updatedShipment) {
+      void upsertRemoteShipment(updatedShipment).catch(() => {
+        showNotify('Shipment updated in this browser, but the live Supabase update failed.', 'error');
+      });
+    }
     setUpdatingShipment(null);
     setNewShipmentNote('');
     setNewShipmentLocation('');
@@ -1182,6 +1203,9 @@ export function AdminDashboard() {
 
     const updatedList = saveShipment(newShip);
     setShipments(updatedList);
+    void upsertRemoteShipment(newShip).catch(() => {
+      showNotify('Shipment saved in this browser, but Supabase did not receive it.', 'error');
+    });
     setShowCreateShipmentModal(false);
     showNotify(`Shipment ${newShip.trackingNumber} registered & assigned to ${newShip.clientName}!`);
   };
@@ -1795,6 +1819,7 @@ Thank you for choosing Buysmart Procurement Limited.`;
             { id: 'reports', label: 'Financial Summary', icon: TrendingUp },
             ...(user?.role === 'admin'
               ? [
+                  { id: 'analytics', label: 'Site Analytics', icon: Activity },
                   { id: 'ai-invoice', label: 'AI Invoice Assistant', icon: Sparkles },
                   { id: 'receipt-assistant', label: 'Payment Message Assistant', icon: MessageSquare },
                 ]
@@ -1857,6 +1882,9 @@ Thank you for choosing Buysmart Procurement Limited.`;
           <div className="-mx-4 -my-8 sm:-mx-6 lg:-mx-8">
             <InvoiceGeneratorApp />
           </div>
+        )}
+        {activeTab === 'analytics' && user?.role === 'admin' && (
+          <AdminAnalyticsPanel clients={clients} />
         )}
         {activeTab === 'ai-invoice' && user?.role === 'admin' && (
           <AdminInvoiceAssistant
